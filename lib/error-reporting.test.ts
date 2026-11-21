@@ -4,7 +4,6 @@ import { CUSTOMER_ERRORS } from "@/lib/customer/view";
 import { OWNER_ERRORS } from "@/lib/owner/view";
 import {
   functionErrorReason,
-  recordLocationFailure,
   reportUnexpected,
   scrubPii,
   sentryOptions,
@@ -20,11 +19,11 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-const KNOWN = ["too_far", "queue_full"] as const;
+const KNOWN = ["last_call", "queue_full"] as const;
 
 describe("functionErrorReason", () => {
   test("passes a known code through without reporting it", () => {
-    expect(functionErrorReason("join_queue", { message: "too_far" }, KNOWN)).toBe("too_far");
+    expect(functionErrorReason("join_queue", { message: "last_call" }, KNOWN)).toBe("last_call");
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
@@ -82,9 +81,7 @@ const SHIPPED_CUSTOMER_REASONS = [
   "last_call",
   "not_last_call",
   "already_in_queue",
-  "too_far",
   "queue_full",
-  "not_rejoinable",
   "ticket_not_found",
 ] as const;
 
@@ -93,7 +90,7 @@ const SHIPPED_OWNER_REASONS = [
   "queue_empty",
   "ticket_not_found",
   "undo_expired",
-  "rejoined",
+  "back_in_queue",
   "too_early",
   "tickets_still_called",
 ] as const;
@@ -132,14 +129,14 @@ describe("reportUnexpected", () => {
 
   test("sends neither details nor hint, which can quote the row", () => {
     reportUnexpected("Could not create the Shop", {
-      message: 'new row for relation "shops" violates check constraint',
+      message: 'new row for relation "tickets" violates check constraint',
       code: "23514",
-      details: "Failing row contains (…, 3.1390, 101.6869, …).",
-      hint: "Coordinates 101.6869 out of range",
+      details: "Failing row contains (…, Siti Nurhaliza binti Tarudin, …).",
+      hint: "Name Siti Nurhaliza binti Tarudin is too long",
     });
 
     const sent = JSON.stringify(vi.mocked(Sentry.captureException).mock.calls[0]);
-    expect(sent).not.toContain("101.6869");
+    expect(sent).not.toContain("Nurhaliza");
   });
 
   test("copes with something thrown that is not an error at all", () => {
@@ -151,27 +148,25 @@ describe("reportUnexpected", () => {
 });
 
 describe("scrubPii", () => {
-  test("filters customer names and coordinates at any depth", () => {
+  test("filters customer names at any depth", () => {
     const event = {
       message: "join failed",
-      extra: { customer_name: "Ali", lat: 3.139, lng: 101.6869, accuracyM: 12 },
-      breadcrumbs: [{ data: { args: { p_name: "Ali", p_lat: 3.139, p_lng: 101.6869 } } }],
+      extra: { customer_name: "Ali", position: 12 },
+      breadcrumbs: [{ data: { args: { p_name: "Ali", p_slug: "kedai-ali" } } }],
     };
 
     expect(scrubPii(event)).toEqual({
       message: "join failed",
-      extra: { customer_name: "[Filtered]", lat: "[Filtered]", lng: "[Filtered]", accuracyM: 12 },
-      breadcrumbs: [
-        { data: { args: { p_name: "[Filtered]", p_lat: "[Filtered]", p_lng: "[Filtered]" } } },
-      ],
+      extra: { customer_name: "[Filtered]", position: 12 },
+      breadcrumbs: [{ data: { args: { p_name: "[Filtered]", p_slug: "kedai-ali" } } }],
     });
   });
 
   test("leaves everything else, and the original, untouched", () => {
-    const event = { tags: { function: "call_next" }, extra: { lat: 1 } };
+    const event = { tags: { function: "call_next" }, extra: { customer_name: "Ali" } };
     scrubPii(event);
 
-    expect(event.extra.lat).toBe(1);
+    expect(event.extra.customer_name).toBe("Ali");
     expect(scrubPii({ level: "error", count: 2, ok: null })).toEqual({
       level: "error",
       count: 2,
@@ -193,34 +188,8 @@ describe("sentryOptions", () => {
     expect(options.beforeSend({ extra: { customer_name: "Ali" } })).toEqual({
       extra: { customer_name: "[Filtered]" },
     });
-    expect(options.beforeBreadcrumb({ data: { lat: 3.1 } })).toEqual({
-      data: { lat: "[Filtered]" },
+    expect(options.beforeBreadcrumb({ data: { p_name: "Ali" } })).toEqual({
+      data: { p_name: "[Filtered]" },
     });
-  });
-});
-
-describe("recordLocationFailure", () => {
-  const TIMEOUT = 3;
-
-  test("leaves a breadcrumb for a timeout, and nothing more", () => {
-    recordLocationFailure({ code: TIMEOUT, message: "Timeout expired" });
-
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith({
-      category: "geolocation",
-      message: "timeout",
-      level: "warning",
-    });
-    expect(Sentry.captureException).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    ["a refused permission", { code: 1 }],
-    ["a lost signal", { code: 2 }],
-    ["an unsupported browser", new Error("geolocation_unsupported")],
-  ])("records nothing for %s", (_label, error) => {
-    recordLocationFailure(error);
-
-    expect(Sentry.addBreadcrumb).not.toHaveBeenCalled();
-    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 });

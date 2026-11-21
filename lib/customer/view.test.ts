@@ -30,7 +30,6 @@ describe("toCustomerView", () => {
           last_call_choice: "carry",
           carried_over: true,
           removed_reason: null,
-          can_rejoin: false,
         },
         estimate: { min_minutes: 15, max_minutes: 25 },
       }),
@@ -52,7 +51,6 @@ describe("toCustomerView", () => {
         lastCallChoice: "carry",
         carriedOver: true,
         removedReason: null,
-        canRejoin: false,
       },
       estimate: { minMinutes: 15, maxMinutes: 25 },
     });
@@ -76,47 +74,11 @@ describe("toCustomerView", () => {
         last_call_choice: null,
         carried_over: false,
         removed_reason: "close_shop",
-        can_rejoin: false,
       },
       estimate: null,
     });
 
     expect(view.ticket?.removedReason).toBe("close_shop");
-  });
-
-  test("carries the Rejoin offer through, which only a No-show ever has", () => {
-    const view = toCustomerView({
-      shop: {
-        id: "s-1",
-        name: "Kedai Ali",
-        is_active: true,
-        joining_state: "open",
-        waiting_count: 0,
-        heads_up_threshold: 3,
-      },
-      ticket: {
-        id: "t-1",
-        number: 17,
-        status: "no_show",
-        position: 0,
-        last_call_choice: null,
-        carried_over: false,
-        removed_reason: null,
-        can_rejoin: true,
-      },
-      estimate: null,
-    });
-
-    expect(view.ticket).toEqual({
-      id: "t-1",
-      number: 17,
-      status: "no_show",
-      position: 0,
-      lastCallChoice: null,
-      carriedOver: false,
-      removedReason: null,
-      canRejoin: true,
-    });
   });
 
   test("keeps a device with no Ticket as no Ticket", () => {

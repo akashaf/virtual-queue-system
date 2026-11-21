@@ -53,9 +53,6 @@ export async function updateShop(
     .from("shops")
     .update({
       name: input.name,
-      lat: input.lat,
-      lng: input.lng,
-      join_radius_m: input.joinRadiusM,
       heads_up_threshold: input.headsUpThreshold,
       max_queue_size: input.maxQueueSize,
       is_active: input.isActive,

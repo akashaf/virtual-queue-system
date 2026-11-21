@@ -35,9 +35,6 @@ export interface CreateTicketRequest {
   slug: string;
   deviceId: string;
   name: string;
-  lat: number;
-  lng: number;
-  accuracyM: number;
 }
 
 export type CreateTicketOutcome =
@@ -47,9 +44,8 @@ export type CreateTicketOutcome =
 /**
  * Creates the Customer's Ticket, or says why not.
  *
- * Every rule lives in `join_queue`, including the Join Radius: the coordinates
- * here are a claim by the browser, and checking them anywhere but inside the
- * locked transaction would let two Customers take the same last place.
+ * Every rule lives in `join_queue`: checking any of them anywhere but inside
+ * the locked transaction would let two Customers take the same last place.
  */
 export async function createTicket(
   request: CreateTicketRequest,
@@ -58,9 +54,6 @@ export async function createTicket(
     p_slug: request.slug,
     p_device_id: request.deviceId,
     p_name: request.name,
-    p_lat: request.lat,
-    p_lng: request.lng,
-    p_accuracy_m: request.accuracyM,
   });
 
   if (error) {
@@ -98,19 +91,6 @@ export async function leaveTicket(
 }
 
 /**
- * A Customer who missed their turn takes a new place at the back.
- *
- * No coordinates: ADR 0002's exemption lives in `rejoin_queue`, which keeps it
- * narrow by only ever accepting a No-show from a scan in the current Queue Day.
- */
-export async function rejoinTicket(
-  ticketId: string,
-  deviceId: string,
-): Promise<Mutated<TicketOutcome>> {
-  return customerCall("rejoin_queue", { p_ticket_id: ticketId, p_device_id: deviceId });
-}
-
-/**
  * The Customer's answer to Last Call: stay today, or move to the next Queue
  * Day. Recorded only while the question is open, and changeable until Close
  * Shop — `choose_last_call` holds both rules.
@@ -128,7 +108,7 @@ export async function chooseTicketLastCall(
 }
 
 async function customerCall(
-  fn: "leave_queue" | "rejoin_queue" | "choose_last_call",
+  fn: "leave_queue" | "choose_last_call",
   args: { p_ticket_id: string; p_device_id: string; p_choice?: LastCallChoice },
 ): Promise<Mutated<TicketOutcome>> {
   const { data, error } = await createAdminClient().rpc(fn, args);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useActionState, useCallback, useState, useSyncExternalStore } from "react";
 import { classifyActionFailure } from "@/lib/action-failure";
 import {
   checkCustomerName,
@@ -22,13 +22,13 @@ import {
   type PageAlerts,
 } from "@/lib/alerts";
 import { unlockAudio, useAlertEffects } from "@/lib/alert-effects";
-import { recordLocationFailure, reportUnexpected } from "@/lib/error-reporting";
-import { installGate, isIPhone, isStandalone } from "@/lib/install-gate";
+import { reportUnexpected } from "@/lib/error-reporting";
+import { installGate, isStandalone } from "@/lib/install-gate";
 import {
   chooseLastCall,
   joinQueue,
   leaveQueue,
-  rejoinQueue,
+  type JoinResult,
   type TicketActionResult,
 } from "./actions";
 import { Called } from "./called-ticket";
@@ -49,32 +49,19 @@ import { Waiting } from "./waiting-ticket";
  */
 const DISMISSED_TICKET_KEY = "vq_dismissed_ticket";
 
-const GEOLOCATION_OPTIONS: PositionOptions = {
-  enableHighAccuracy: true,
-  timeout: 10_000,
-  maximumAge: 0,
-};
-
 /**
  * What the page is busy with. The Customer's *place* lives in `view`, which the
- * server owns; this is only the part of the join that happens in the browser.
+ * server owns; this is only what the page is doing about it. A join in flight
+ * is `useActionState`'s pending flag, not a stage.
  */
 type Stage =
   | { kind: "idle" }
-  | { kind: "locating" }
-  | { kind: "joining" }
   | { kind: "leaving" }
-  | { kind: "rejoining" }
   | { kind: "choosing" }
-  | { kind: "location_denied" }
-  | { kind: "location_unavailable" }
   | { kind: "rejected"; reason: CustomerError | "failed" };
 
-/** The stages that are just a wait, each with something to say while it lasts. */
-type BusyStage = Extract<
-  Stage,
-  { kind: "locating" | "joining" | "leaving" | "rejoining" | "choosing" }
->["kind"];
+/** The waits, each with something to say while it lasts. */
+type BusyStage = "joining" | Extract<Stage, { kind: "leaving" | "choosing" }>["kind"];
 
 /** The Customer page for one Shop: joining, Waiting, being Called and the Ticket's ending. */
 export function CustomerQueue({
@@ -108,8 +95,9 @@ export function CustomerQueue({
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<NameProblem | null>(null);
 
-  // A form submitted before hydration would POST without any coordinates, and
-  // the Join Radius check is the whole point of the button. This is the
+  // The join has to run in the browser: its tap unlocks sound, and its answer
+  // offers push and moves the page on. A form submitted before hydration would
+  // instead post as a plain form, so the button waits. This is the
   // hydration-safe way to ask "is the browser running this yet?": the server
   // snapshot is false and the client's is true.
   const hydrated = useSyncExternalStore(subscribeToNothing, onClient, onServer);
@@ -203,9 +191,34 @@ export function CustomerQueue({
       ? view.ticket
       : null;
 
+  // The join form's action. Its answer lands in the page's own state (the view,
+  // the Blocked screen, the name's problem) rather than in the action state, so
+  // that Try again and the next view can move past it.
+  const [, joinAction, joining] = useActionState(
+    async (_previous: JoinResult | null, formData: FormData): Promise<JoinResult | null> => {
+      const result = await reachServer(() => joinQueue(slug, formData));
+
+      if (typeof result === "string") {
+        setStage({ kind: "rejected", reason: "failed" });
+        return null;
+      }
+      if (result.status === "joined") {
+        receive(result.view);
+        // Step 5 of the join flow: the explanation sheet, if there is one to show.
+        push.offerPush();
+      } else if (result.status === "invalid_name") {
+        setNameProblem(result.problem);
+      } else {
+        setStage({ kind: "rejected", reason: result.reason });
+      }
+      return result;
+    },
+    null,
+  );
+
   async function act(
     run: () => Promise<TicketActionResult>,
-    busy: BusyStage,
+    busy: Exclude<BusyStage, "joining">,
   ): Promise<TicketActionResult> {
     setStage({ kind: busy });
     const result = await reachServer(run);
@@ -232,11 +245,12 @@ export function CustomerQueue({
     return result;
   }
 
-  async function handleJoin(event: React.FormEvent) {
-    event.preventDefault();
-
+  /** Runs before the form's action, and stops it when the name will not do. */
+  function handleJoinSubmit(event: React.FormEvent) {
     const checked = checkCustomerName(name);
     if (!checked.ok) {
+      // A prevented submit is one React does not hand to the action.
+      event.preventDefault();
       setNameProblem(checked.problem);
       return;
     }
@@ -245,39 +259,6 @@ export function CustomerQueue({
     // Synchronously, while this is still the tap: iOS will not let the page play
     // a sound later unless one was started inside a user gesture (§3.2 step 2).
     unlockAudio();
-
-    setStage({ kind: "locating" });
-    let coords: GeolocationCoordinates;
-    try {
-      coords = (await currentPosition()).coords;
-    } catch (error) {
-      recordLocationFailure(error);
-      setStage({ kind: locationFailure(error) });
-      return;
-    }
-
-    setStage({ kind: "joining" });
-    const result = await reachServer(() =>
-      joinQueue(slug, checked.name, {
-        lat: coords.latitude,
-        lng: coords.longitude,
-        accuracyM: coords.accuracy,
-      }),
-    );
-
-    if (typeof result === "string") {
-      setStage({ kind: "rejected", reason: "failed" });
-    } else if (result.status === "joined") {
-      receive(result.view);
-      setStage({ kind: "idle" });
-      // Step 5 of the join flow: the explanation sheet, if there is one to show.
-      push.offerPush();
-    } else if (result.status === "invalid_name") {
-      setNameProblem(result.problem);
-      setStage({ kind: "idle" });
-    } else {
-      setStage({ kind: "rejected", reason: result.reason });
-    }
   }
 
   function tryAgain() {
@@ -296,28 +277,9 @@ export function CustomerQueue({
     </>
   );
 
-  if (isBusy(stage)) {
-    return withWarning(<Busy message={busyMessage(stage.kind, dict)} />);
-  }
-
-  if (stage.kind === "location_denied" || stage.kind === "location_unavailable") {
-    const denied = stage.kind === "location_denied";
-    return withWarning(
-      <Blocked
-        title={denied ? dict.locationDeniedTitle : dict.locationUnavailableTitle}
-        // A refusal is remembered by the browser, so trying again without
-        // changing the setting fails at once: say why, and where it lives.
-        detail={
-          denied
-            ? `${dict.locationDeniedWhy} ${
-                isIPhone(userAgent) ? dict.locationDeniedHelpIphone : dict.locationDeniedHelp
-              }`
-            : dict.locationUnavailableHelp
-        }
-        action={dict.tryAgain}
-        onRetry={tryAgain}
-      />
-    );
+  const busy = joining ? "joining" : isBusy(stage) ? stage.kind : null;
+  if (busy) {
+    return withWarning(<Busy message={busyMessage(busy, dict)} />);
   }
 
   if (stage.kind === "rejected") {
@@ -335,14 +297,6 @@ export function CustomerQueue({
       <Ended
         ticket={ended}
         dict={dict}
-        onRejoin={() => {
-          unlockAudio();
-          void act(() => rejoinQueue(ended.id), "rejoining").then((result) => {
-            // The new Ticket needs the subscription moved to it; a Customer never
-            // yet asked is asked now, and a granted browser moves it silently.
-            if (result.status === "done") push.offerPush();
-          });
-        }}
         onDismiss={() => rememberDismissed(storageKey, ended.id)}
       />
     );
@@ -415,7 +369,8 @@ export function CustomerQueue({
       nameProblem={nameProblem}
       ready={hydrated}
       gate={gate}
-      onSubmit={handleJoin}
+      action={joinAction}
+      onSubmit={handleJoinSubmit}
     />
   );
   // The gate's own card already says to open the page in Safari.
@@ -423,24 +378,15 @@ export function CustomerQueue({
 }
 
 function isBusy(stage: Stage): stage is Stage & { kind: BusyStage } {
-  return (
-    stage.kind === "locating" ||
-    stage.kind === "joining" ||
-    stage.kind === "leaving" ||
-    stage.kind === "rejoining" ||
-    stage.kind === "choosing"
-  );
+  return stage.kind === "leaving" || stage.kind === "choosing";
 }
 
 function busyMessage(stage: BusyStage, dict: Dictionary): string {
   switch (stage) {
-    case "locating":
-      return dict.checkingLocation;
     case "leaving":
       return dict.leaving;
     case "choosing":
       return dict.savingChoice;
-    case "rejoining":
     case "joining":
       return dict.joining;
   }
@@ -448,8 +394,6 @@ function busyMessage(stage: BusyStage, dict: Dictionary): string {
 
 function rejectionMessage(reason: CustomerError | "failed", dict: Dictionary): string {
   switch (reason) {
-    case "too_far":
-      return dict.tooFar;
     case "queue_full":
       return dict.queueFull;
     case "last_call":
@@ -460,8 +404,6 @@ function rejectionMessage(reason: CustomerError | "failed", dict: Dictionary): s
       return dict.alreadyInQueue;
     case "shop_inactive":
       return dict.shopUnavailable;
-    case "not_rejoinable":
-      return dict.cannotRejoin;
     case "ticket_not_found":
       return dict.ticketGone;
     case "failed":
@@ -506,26 +448,3 @@ function rememberDismissed(key: string, ticketId: string) {
 }
 const onClient = () => true;
 const onServer = () => false;
-
-function currentPosition(): Promise<GeolocationPosition> {
-  if (!("geolocation" in navigator)) {
-    return Promise.reject(new Error("geolocation_unsupported"));
-  }
-  return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, GEOLOCATION_OPTIONS);
-  });
-}
-
-/**
- * A refused permission is the Customer's to fix and is worth explaining; a
- * timeout or a lost signal is not, and only needs trying again.
- *
- * Read off `code` rather than through `instanceof`, because the error class is
- * spelled differently across browsers while the code is fixed by the standard.
- */
-function locationFailure(error: unknown): "location_denied" | "location_unavailable" {
-  const PERMISSION_DENIED = 1;
-  const code = (error as { code?: unknown } | null)?.code;
-
-  return code === PERMISSION_DENIED ? "location_denied" : "location_unavailable";
-}

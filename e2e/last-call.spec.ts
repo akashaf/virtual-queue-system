@@ -4,18 +4,14 @@ import {
   expect,
   join,
   seedShop,
-  SHOP_LAT,
-  SHOP_LNG,
   shopJoiningState,
   signInAsOwner,
   test,
 } from "./helpers";
 
-// Standing at the shop's front door, which is what the Join Radius asks for.
 // Notifications granted, or the push explanation sheet blocks every later tap.
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
 async function startLastCall(dashboard: Page, shopId: string) {

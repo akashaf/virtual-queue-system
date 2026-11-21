@@ -28,9 +28,9 @@ the decisions in `docs/adr/`, and the traps in `docs/agents/gotchas.md`.
 
 ## Customer data
 
-- **A Customer's name and coordinates reach only the Shop.** They never go to Sentry, OneSignal
-  or a log line. Errors go through `lib/error-reporting.ts`; a new column or argument carrying
-  either is added to its `PII_KEYS`. OneSignal is given the Ticket ID and nothing else
+- **A Customer's name reaches only the Shop.** It never goes to Sentry, OneSignal or a log
+  line. Errors go through `lib/error-reporting.ts`; a new column or argument carrying it is
+  added to its `PII_KEYS`. OneSignal is given the Ticket ID and nothing else
   (ADR 0005).
 - **Alerts stay on the server.** They name other Customers' Tickets, so a mutation's `alerts`
   go through `dispatched()` and are never returned to the browser.

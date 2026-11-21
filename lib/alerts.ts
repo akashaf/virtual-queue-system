@@ -94,7 +94,7 @@ export function nextPageAlerts(
 ): PageAlerts {
   const before = previous.ticket;
   const after = next.ticket;
-  // A different Ticket — a join, a Rejoin — is a new place, not a move. Close
+  // A different Ticket — a join, joining again — is a new place, not a move. Close
   // Shop carrying a Ticket to the front of the next Queue Day needs no rule of
   // its own: that day has not started, so the Heads-up is not reached until its
   // first Call next, which is the move the page alerts for (#41).

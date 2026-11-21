@@ -42,7 +42,7 @@ export type PushStatus = "unknown" | "ask" | "on" | "off" | "askable";
  *
  * The effect keeps this browser's OneSignal login pointing at the Ticket the
  * Customer holds *now*: a reload while waiting logs in again silently, and
- * after a Rejoin it is what moves the subscription to the new Ticket. It never
+ * after joining again it is what moves the subscription to the new Ticket. It never
  * asks: `ask` only ever comes from `offerPush`,
  * inside the join tap, so a Customer is prompted at the one moment the sheet
  * was explained by what they just did. A reload that finds the question still
@@ -82,7 +82,7 @@ export function usePushAlerts(activeTicketId: string | null, lang: Lang) {
     };
   }, [activeTicketId, lang]);
 
-  /** Called on a successful join or Rejoin: show the sheet if there is anything to ask. */
+  /** Called on a successful join: show the sheet if there is anything to ask. */
   const offerPush = () => {
     if (pushPlan(readPushState()) === "ask") setStatus("ask");
   };

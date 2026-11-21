@@ -4,10 +4,8 @@ import {
   anonClient,
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   signInAs,
   uniqueSlug,
 } from "./helpers";
@@ -38,7 +36,6 @@ interface CustomerView {
     number: number;
     status: string;
     position: number;
-    can_rejoin: boolean;
   } | null;
 }
 
@@ -47,9 +44,6 @@ async function join(slug: string, deviceId = crypto.randomUUID()) {
     p_slug: slug,
     p_device_id: deviceId,
     p_name: "Ali",
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   const envelope = data as unknown as { result: CustomerView };
@@ -142,7 +136,6 @@ describe("get_customer_view", () => {
         last_call_choice: null,
         carried_over: false,
         removed_reason: null,
-        can_rejoin: false,
       },
       estimate: null,
     });
@@ -198,7 +191,6 @@ describe("get_customer_view", () => {
     expect((await view(shop.slug, mine.deviceId))?.ticket).toMatchObject({
       id: mine.ticket.id,
       status: "served",
-      can_rejoin: false,
     });
   });
 
@@ -241,9 +233,6 @@ describe("customer function grants", () => {
       p_slug: shop.slug,
       p_device_id: crypto.randomUUID(),
       p_name: "Ali",
-      p_lat: metresNorthOf(0),
-      p_lng: SHOP_LNG,
-      p_accuracy_m: 0,
     });
 
     expect(error).not.toBeNull();
@@ -278,38 +267,29 @@ describe("get_customer_view after a Ticket has ended", () => {
     expect(result?.ticket).toMatchObject({ id: mine.ticket.id, status: "left" });
   });
 
-  test("offers a No-show Customer their way back in", async () => {
+  test("lets a No-show Customer join again, at the back of the Queue", async () => {
+    // ADR 0007: the No-show page's Join again is an ordinary join.
     const { owner, shop } = await createShop();
     const mine = await join(shop.slug);
+    await join(shop.slug);
     const id = await noShow(shop, owner.email, owner.password);
-
-    const result = await view(shop.slug, mine.deviceId);
-
-    expect(result?.ticket).toMatchObject({ id, status: "no_show", can_rejoin: true });
-  });
-
-  test("withdraws the offer once it has been taken", async () => {
-    const { owner, shop } = await createShop();
-    const mine = await join(shop.slug);
-    const id = await noShow(shop, owner.email, owner.password);
-    await serviceClient().rpc("rejoin_queue", {
-      p_ticket_id: id,
-      p_device_id: mine.deviceId,
+    expect((await view(shop.slug, mine.deviceId))?.ticket).toMatchObject({
+      id,
+      status: "no_show",
     });
 
-    const result = await view(shop.slug, mine.deviceId);
+    const again = await join(shop.slug, mine.deviceId);
 
-    // The newest Ticket is the one the device holds now.
-    expect(result?.ticket).toMatchObject({ status: "waiting", can_rejoin: false });
-  });
-
-  test("never offers it on a Ticket that is still in the Queue", async () => {
-    const { shop } = await createShop();
-    const mine = await join(shop.slug);
-
-    const result = await view(shop.slug, mine.deviceId);
-
-    expect(result?.ticket?.can_rejoin).toBe(false);
+    expect(again.ticket.id).not.toBe(id);
+    expect((await view(shop.slug, mine.deviceId))?.ticket).toEqual({
+      id: again.ticket.id,
+      number: 3,
+      status: "waiting",
+      position: 1,
+      last_call_choice: null,
+      carried_over: false,
+      removed_reason: null,
+    });
   });
 
   test("starts the next Queue Day with a clean page", async () => {

@@ -21,7 +21,7 @@ after them, and collecting money at the end of the month. Words that start with 
 |---|---|---|
 | **You, the Operator** | Postman, using the requests in `docs/openapi.yaml` | A secret key called `OPERATOR_API_KEY` |
 | **Owner** (the barber who runs a Shop) | The `/login` page, then `/dashboard`, on a phone or tablet | An email and password that **you** create for them. Owners cannot sign up or reset their own password |
-| **Customer** (someone who walks in) | The Shop's page, opened by scanning the QR poster | No account needed. They must be at the Shop to join |
+| **Customer** (someone who walks in) | The Shop's page, opened by scanning the QR poster | No account needed. They can join from anywhere, by the poster's link |
 
 There is no admin website. Everything you do as Operator is a request you send from Postman.
 
@@ -95,11 +95,8 @@ In Postman: **Shops → Add a new Shop**. Fill in the body with the real details
 |---|---|---|---|
 | `slug` | text | yes | 3–40 characters, using only `a-z`, `0-9` and `-`. It becomes part of the QR code link, and **it can never be changed**. Pick it carefully, for example `kedai-ali-bangsar` |
 | `name` | text | yes | The Shop's name. Can't be blank. Customers see it. You can change it later |
-| `lat` | number | yes | Between -90 and 90. In Google Maps, press and hold on the Shop's front door, then copy the first number |
-| `lng` | number | yes | Between -180 and 180. The second number from Google Maps |
 | `ownerEmail` | text | yes | The Owner's email address. Used only to log in. The system never sends emails to it |
 | `ownerPassword` | text | yes | At least 10 characters. To make a strong one, run `openssl rand -base64 15` in a terminal |
-| `joinRadiusM` | whole number | no | At least 1. How close, in metres, a Customer must be to join. Default **150** |
 | `headsUpThreshold` | whole number | no | At least 1. Customers get an "almost your turn" alert when this many people, or fewer, are ahead of them, from the day's first **Call next** onwards. Default **3** |
 | `maxQueueSize` | whole number | no | At least 1. The most Customers allowed in the Queue at once. Default **30** |
 
@@ -109,8 +106,6 @@ Example body:
 {
   "slug": "kedai-ali-bangsar",
   "name": "Kedai Gunting Ali",
-  "lat": 3.1319,
-  "lng": 101.671,
   "ownerEmail": "ali@example.com",
   "ownerPassword": "paste-the-generated-password"
 }
@@ -119,7 +114,7 @@ Example body:
 | Reply | Meaning |
 |---|---|
 | **201** | Success. The reply shows the Shop, plus `queueUrl` (the Customer page) and `qrUrl` (the QR code image) |
-| **400** `invalid_body` | One of the details is wrong. `field` says which one and `message` says why |
+| **400** `invalid_body` | One of the details is wrong, or the body has a field it doesn't know (Shops no longer have a location). `field` says which one and `message` says why |
 | **401** `unauthorized` | The key is wrong or missing. Check your environment (§2) |
 | **409** `slug_taken` | Another Shop already uses this slug. Pick a different one |
 | **409** `email_taken` | This email already belongs to another Shop's Owner |
@@ -146,11 +141,10 @@ choose **Save response → Save to a file** and name it, for example, `kedai-ali
 Put the image on a poster (Canva works well) and print it. Then **scan the printed poster with
 both an iPhone and an Android phone** to make sure it works.
 
-### Step 3: Test it at the Shop
+### Step 3: Test it
 
-Go to the Shop, stand inside, scan the poster and join the Queue. If the page says you are too
-far away, make the join distance bigger (see §5, *Change a Shop's settings*) and try again.
-When it works, tap **Leave** so your test doesn't stay in the Queue.
+Scan the poster and join the Queue. When it works, tap **Leave** so your test doesn't stay in
+the Queue.
 
 ### Step 4: Hand it over to the Owner
 
@@ -164,7 +158,7 @@ Give the Owner:
 ## 4. How a normal day works
 
 ```
-Customer scans QR ─► joins (must be at the Shop) ─► Waiting, "N ahead of you"
+Customer scans QR ─► joins ──────────────────────► Waiting, "N ahead of you"
                                                         │
                         "Almost your turn" alert ◄──────┤ when few people are ahead
                                                         │
@@ -175,7 +169,7 @@ Owner: Call next ─────────────────────
      (can Undo for 2 min)   (after 5 min)
           ▼                      ▼                      ▼                      ▼
        Served                 No-show                Removed                 Left
-    (charged RM0.25)     (Customer can Rejoin once)
+    (charged RM0.25)     (Customer can join again)
 ```
 
 The Owner can **Remove**, and the Customer can **Leave**, at any time, not only after being called.
@@ -183,8 +177,8 @@ The Owner can **Remove**, and the Customer can **Leave**, at any time, not only 
 ### What the Customer does
 
 1. Scans the poster. This opens the Shop's page.
-2. Types their name (1–30 characters) and taps **Join queue**. The phone asks to share
-   location. Joining only works at the Shop, and only while the Shop is accepting people.
+2. Types their name (1–30 characters) and taps **Join queue**. Joining works from anywhere, but
+   only while the Shop is accepting people. The phone is never asked for its location.
 3. Allows notifications if the phone asks. Now they can walk away and wait somewhere else. They
    will get:
    - **Almost your turn**, when only a few people are ahead of them. Not before the Owner's
@@ -193,8 +187,8 @@ The Owner can **Remove**, and the Customer can **Leave**, at any time, not only 
    - **Your turn**, when the Owner calls them. If the page is open, this repeats until they tap
      *Stop the alert*
 4. Can tap **Leave** at any time.
-5. If they miss their turn (No-show), they can **Rejoin** once, at the back of the Queue, on the
-   same day. They don't need to be at the Shop to do this.
+5. If they miss their turn (No-show), they can tap **Join again** and join like anyone else, at
+   the back of the Queue.
 
 **iPhone users:** alerts only arrive while the page is open, unless they add the page to their
 Home Screen. The page explains this to them.
@@ -290,9 +284,6 @@ Switching a Shop off (for example, if it stops paying) means:
 | Body field | Type | Required | Rules |
 |---|---|---|---|
 | `name` | text | no | Can't be blank |
-| `lat` | number | no | Between -90 and 90 |
-| `lng` | number | no | Between -180 and 180 |
-| `joinRadiusM` | whole number | no | At least 1 |
 | `headsUpThreshold` | whole number | no | At least 1 |
 | `maxQueueSize` | whole number | no | At least 1 |
 | `isActive` | true / false | no | `false` switches the Shop off, `true` switches it back on |
@@ -303,7 +294,7 @@ typo can't be silently ignored.
 Example bodies (Postman offers all three):
 
 ```json
-{ "joinRadiusM": 200 }
+{ "maxQueueSize": 40 }
 ```
 
 ```json
@@ -317,7 +308,7 @@ Example bodies (Postman offers all three):
 | Reply | Meaning |
 |---|---|
 | **200** | The Shop after the change, plus `queueUrl` and `qrUrl` |
-| **400** `invalid_body` | One of the details is wrong. `field` says which one and `message` says why |
+| **400** `invalid_body` | One of the details is wrong, or the body has a field it doesn't know (Shops no longer have a location). `field` says which one and `message` says why |
 | **401** `unauthorized` | The key is wrong or missing |
 | **404** `not_found` | No Shop has that slug |
 
@@ -423,7 +414,6 @@ The details are in Sentry.
 | The Customer page or the dashboard shows errors | Open the Supabase dashboard. A free project goes to sleep after a week without use. Wake it up (restore it), and consider upgrading to Pro |
 | You got an error email from Sentry | Open Sentry to see the error and which page it happened on |
 | The nightly cleanup failed | Open Netlify → *Functions* → `daily` and read the log. If it shows **401**, the `CRON_SECRET` setting in Netlify is wrong. Fix it by hand in Netlify |
-| A Customer is inside the Shop but the page says "too far" | Make `joinRadiusM` bigger (§5). Phone location indoors can be 20–100 m wrong |
 | An Owner can't log in | Check whether the Shop is switched off (§5, *See one Shop*). If it is on, reset their password |
 | Customers with iPhones miss their alerts | This is normal unless they added the page to their Home Screen. They need to keep the page open |
 

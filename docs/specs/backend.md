@@ -5,7 +5,7 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). Related: [frontend.md](./fron
 ## 1. Scope
 
 In scope for the MVP:
-- Customer join, position tracking, leave, rejoin, and the Last Call choice
+- Customer join, position tracking, leave, and the Last Call choice
 - The Owner queue operations
 - The Operator admin API
 - Web Push dispatch through OneSignal
@@ -47,8 +47,6 @@ All timestamps are `timestamptz`, stored in UTC. Business-date logic uses `Asia/
 | slug | text unique not null | Printed in the QR code, **immutable** after creation. Pattern `^[a-z0-9-]{3,40}$` |
 | name | text not null | |
 | owner_user_id | uuid unique not null → `auth.users.id` | One Owner per Shop |
-| lat, lng | double precision not null | |
-| join_radius_m | int not null default 150 | |
 | heads_up_threshold | int not null default 3 | Must be ≥ 1 |
 | max_queue_size | int not null default 30 | Counts Waiting + Called |
 | is_active | boolean not null default true | false = Deactivated Shop |
@@ -76,8 +74,6 @@ All timestamps are `timestamptz`, stored in UTC. Business-date logic uses `Asia/
 | customer_name | text null | 1–30 characters, counted as Postgres `length()` does — an emoji is one, not the two that `String.length` sees. Set to null 30 days after `finished_at` (PDPA) |
 | device_id | uuid null | From the `vq_device` cookie. Set to null together with the name |
 | status | enum `waiting` `called` `served` `no_show` `left` `removed` | |
-| origin | enum `scan` \| `rejoin` | |
-| parent_ticket_id | uuid null → tickets | The No-show Ticket a Rejoin came from |
 | removed_reason | enum `owner` `close_shop` `carry_over_expired` null | |
 | last_call_choice | enum `stay` \| `carry` null | |
 | carried_over_at | timestamptz null | Non-null = Carried-over Ticket, which can carry over only once |
@@ -116,8 +112,7 @@ One row per alert the dispatcher tried to send (#29). Push subscriptions themsel
 
 | From | Action | Actor | To | Guard |
 |---|---|---|---|---|
-| — | Join | Customer | waiting | Shop active, `joining_state = open`, inside Join Radius, queue size < max, no active Ticket on this device |
-| no_show | Rejoin | Customer | new Ticket, waiting, `origin = rejoin` | Source `origin = scan`, source is in the current Queue Day, `joining_state = open`, queue not full. **No location check** |
+| — | Join | Customer | waiting | Shop active, `joining_state = open`, queue size < max, no active Ticket on this device. No location check ([ADR 0007](../adr/0007-joining-needs-no-location.md)); a No-show who comes back joins the same way, at the back |
 | waiting | Call next | Owner | called | Lowest `number` among Waiting in the current Queue Day |
 | called | Done | Owner | served | — |
 | served | Undo | Owner | called | `now() - served_at ≤ 2 min`, and the device holds no newer active Ticket |
@@ -141,13 +136,12 @@ All functions are `security definer` with `search_path = ''` and lock the Shop r
 **Refusals are raised, not returned.** A rule a Customer or Owner has run into is `raise exception '<token>'`, which reaches supabase-js as `{ code: 'P0001', message: '<token>' }`. The tokens are the ones listed per function below, and TypeScript switches on them (`lib/customer/view.ts`); any other message is a bug rather than a situation, and is logged as one. Constraint violations keep their own SQLSTATE, so a name that is too long is a `23514` and not a token.
 
 Some helpers are never called from outside the database, and are revoked from every role including `service_role`:
-- `haversine_m(lat_a, lng_a, lat_b, lng_b)` — metres between two points on a sphere of radius 6371 km.
 - `queue_day_started(queue_day_id)` — whether the Queue Day has Started (CONTEXT.md): any of its Tickets has a `called_at`. Derived rather than stored: only `call_next` sets `called_at`, a Waiting Ticket never has one (carried ones included), and no Ticket row is deleted, so it cannot go back to false. Guards every Heads-up stamp (§4, #41) and is `day_started` in the customer view.
 - `customer_view_json(shop, ticket)` — builds the payload below. Shared by `get_customer_view` and `join_queue`, so a join and the refetch that follows it cannot disagree.
 - `lock_owner_shop()` — the caller's Shop, locked, or `shop_inactive`. The first line of every owner mutation.
-- `lock_ticket_shop(ticket_id)` — the Shop a Ticket belongs to, locked, or a null row. The same first line for the two mutations a Customer makes, which name a Ticket rather than a Shop. It answers with a null row rather than raising, because Leave and Rejoin each have their own word for a Ticket they cannot act on.
+- `lock_ticket_shop(ticket_id)` — the Shop a Ticket belongs to, locked, or a null row. The first line for the Customer mutations that name a Ticket rather than a Shop. It answers with a null row rather than raising, so each caller can use its own word for a Ticket it cannot act on.
 - `owner_ticket(shop, ticket_id, statuses[])` — one of the caller's Tickets in one of the expected statuses, or `ticket_not_found`. Takes an array because Remove accepts a Ticket from the Queue and from the chair alike.
-- `add_ticket(shop, name, device_id, origin, parent_ticket_id?)` — the part Join and Rejoin do identically: check the Queue's size (`queue_full`), take the next number, stamp `heads_up_sent_at` on a Ticket that arrives already inside the threshold of a Started Queue Day, insert. How the Customer earned the place — a location check for a scan, a No-show to come back from for a Rejoin — stays with the caller. The Shop must already be locked, which is what makes the size check safe against a simultaneous join.
+- `add_ticket(shop, name, device_id)` — the insert behind a Join: check the Queue's size (`queue_full`), take the next number, stamp `heads_up_sent_at` on a Ticket that arrives already inside the threshold of a Started Queue Day, insert. The Shop must already be locked, which is what makes the size check safe against a simultaneous join.
 - `no_show_window()`, `ticket_ref_json(ticket)` — the 5 minutes, and the `{ id, number }` an Owner's screen gets back from an ending.
 - `called_ticket_json(ticket)`, `served_ticket_json(ticket)` — one Ticket as the Owner's screen shows it, shared by the mutations and `get_owner_queue` so a press and the refetch after it cannot disagree.
 - `undo_window()` — the 2 minutes, in one place, so `undo_served` and `get_owner_queue` cannot drift apart.
@@ -159,17 +153,12 @@ Some helpers are never called from outside the database, and are revoked from ev
 - `stamp_heads_ups(shop)` — the §4 Heads-up rule in one place: stamps every Waiting Ticket inside the threshold that has not been told, and returns them as `heads_up` alerts. The last thing every mutation does, including the ones that move nobody up, so a Ticket owed a Heads-up for any reason — a threshold raised under it — is told by the very next press. A joining Ticket is never among them: in a Started day `add_ticket` has already stamped it, and before then nothing is stamped. Stamps nothing until the Queue Day has Started (#41), which covers every caller at once: Close Shop opens the next day with the carried Tickets at its front and Joining open, and without the guard the first join or leave of the night pushed "almost your turn" to them. `close_shop` itself still does not call it (#11). The new day's first Call next sets `called_at` before stamping, so that press tells whoever is owed one. A carried Ticket keeps its `heads_up_sent_at` for the same reason the Heads-up is one-time per Ticket (CONTEXT.md): one already told is not told again tomorrow.
 
 ### Customer functions (execute granted to `service_role` only)
-- `join_queue(slug, device_id, name, lat, lng, accuracy_m)` → `{ result: <the customer view below>, alerts }`. A join moves nobody up, so its alerts are only ever Heads-ups an earlier change left owed — never the joining Ticket
-  - Distance is the haversine distance in metres.
-  - Accept when `distance ≤ join_radius_m + least(greatest(accuracy_m, 0), 100)`.
-  - Checked in this order: `shop_inactive`, `last_call`, `already_in_queue`, `too_far`, `queue_full`. The Join Radius comes before the queue size deliberately — "check back soon" is the wrong thing to tell someone who is not at the Shop at all.
+- `join_queue(slug, device_id, name)` → `{ result: <the customer view below>, alerts }`. A join moves nobody up, so its alerts are only ever Heads-ups an earlier change left owed — never the joining Ticket
+  - No location is asked for or checked ([ADR 0007](../adr/0007-joining-needs-no-location.md)). The Queue limits abuse with one active Ticket per device and No-show (and the Join Ban, #45).
+  - Checked in this order: `shop_inactive`, `last_call`, `already_in_queue`, `queue_full`.
   - A slug no Shop has raises `shop_inactive` too. A printed QR code outlives the Shop it was printed for, and a Customer holding an old one needs the same answer either way.
   - A Ticket that joins already inside the Heads-up Threshold of a Started Queue Day gets `heads_up_sent_at = now()` and no alert, per §4 (before the day has Started it is left unstamped, and the first Call next tells it): the Customer is looking at the page that is about to tell them how many are ahead, and marking it is what stops the next mutation alerting them for nothing. The threshold is measured against the Queue only, so Called Tickets do not push a new joiner out of it.
   - A null or blank name is refused as a `23514`, the same as one over 30 characters. The column itself allows null, because erasure leaves one behind.
-- `rejoin_queue(ticket_id, device_id)` → the customer view
-  - The source must be a No-show, `origin = scan`, in the Shop's **current** Queue Day, held by this device, and not already rejoined from. Everything else is `not_rejoinable`, so an old Ticket can never become a way in from anywhere (§12 rule 6).
-  - Takes the new Ticket's name from the source, so the Customer is not asked again, and stamps `heads_up_sent_at` on a Ticket that rejoins already inside the threshold, exactly as `join_queue` does.
-  - Errors: `shop_inactive`, `last_call`, `not_rejoinable`, `already_in_queue`, `queue_full`. `already_in_queue` covers the Customer who scanned again rather than waiting for the button, which would otherwise be a `23505` from the one-active-Ticket index.
 - `leave_queue(ticket_id, device_id)` → the customer view
   - Allowed from the chair as well as from the Queue (§12 rule 5).
   - Errors: `ticket_not_found`, which is also what a Ticket belonging to another device gets: the device id is part of the lookup, not a check after it.
@@ -177,17 +166,16 @@ Some helpers are never called from outside the database, and are revoked from ev
   - Only allowed while `joining_state = last_call` and the Ticket is Waiting.
   - Can be changed until Close Shop.
   - Errors: `not_last_call` outside Last Call — the Owner reopened or closed just as the Customer tapped — and `ticket_not_found`, which covers another device's Ticket and one no longer Waiting alike.
-- `get_customer_view(slug, device_id)` → `{ shop: { id, name, is_active, joining_state, waiting_count, heads_up_threshold, day_started }, ticket: { id, number, status, position, last_call_choice, carried_over, removed_reason, can_rejoin } | null, estimate: { min_minutes, max_minutes } | null }`
+- `get_customer_view(slug, device_id)` → `{ shop: { id, name, is_active, joining_state, waiting_count, heads_up_threshold, day_started }, ticket: { id, number, status, position, last_call_choice, carried_over, removed_reason } | null, estimate: { min_minutes, max_minutes } | null }`
   - Never returns other customers' names, and never the rest of the Queue.
   - `waiting_count` belongs to the Shop rather than to the Ticket, because the join form shows it before there is a Ticket to hang it on.
   - `heads_up_threshold` is what the page shows "Head back to the shop now" against, and what it watches a Ticket cross to decide when to chime (frontend.md §3.3). A Shop setting, so it tells the browser nothing about anyone else.
   - `day_started` is whether the current Queue Day has had its first Call next (`queue_day_started`). The page shows no Heads-up banner and holds no wake lock for a Waiting Ticket until it is true (frontend.md §3.1, §3.3). False straight after Close Shop, and on a new Shop's first day until its first call.
   - `shop.id` is the `shop:{id}` topic the page subscribes to ([§6](#6-realtime)); a Customer cannot listen for their own Shop without it. Nothing is authorised by it: the topic is public and carries no data, and every read still comes back through this function with the device cookie.
   - `position` is the number of Waiting Tickets with a lower number, and is `0` for any other status: a Called Ticket is in a chair and a finished one is out of the Queue altogether, so counting past them would report somebody else's wait
-  - `ticket` is the last Ticket this device took in the Shop's **current Queue Day**, whatever became of it — not only an active one. #7 changed this: No-show, Removed and Served are three different screens, and a page that only ever sees a Ticket disappear cannot tell them apart. `can_rejoin` needs it too, being a property of a No-show.
+  - `ticket` is the last Ticket this device took in the Shop's **current Queue Day**, whatever became of it — not only an active one. #7 changed this: No-show, Removed and Served are three different screens, and a page that only ever sees a Ticket disappear cannot tell them apart.
   - Scoped to the current Queue Day, so a Customer returning tomorrow meets the join form. Which ending has already been *read* is the browser's business, and stays in `sessionStorage` (frontend.md §3.1).
   - One exception to that scope: when the current day holds nothing for the device, a Ticket that Close Shop removed is looked for in a day closed within the last 6 hours. Close Shop moves the whole day into the past at once, so without this the one ending a Customer is owed *tonight* — "shop closed, come back tomorrow" — would vanish with it. Time-boxed because a Customer who does come back tomorrow must meet the join form, not last night's goodbye. `removed_reason` is what lets the page tell that goodbye apart from the Owner's Remove.
-  - `can_rejoin` is the whole of the Rejoin offer: a No-show, from a scan, in today's Queue Day, not already rejoined from. The Shop-level reasons a Rejoin can still fail — Last Call, a full Queue — are deliberately left out, because they change from moment to moment and `rejoin_queue` answers them with a token the page can put into words.
   - Returns SQL `null` for a slug no Shop has, so the page can show a missing Shop and a Deactivated Shop the same way.
   - `estimate` (#12) is the Estimated Wait range below, and is null until the Shop has Served enough today — and for any Ticket not Waiting: a Called Ticket is in a chair, so the wait it estimates is over.
   - Delivered so far (#12): everything above.
@@ -195,10 +183,10 @@ Some helpers are never called from outside the database, and are revoked from ev
 ### Owner functions (execute granted to `authenticated`, check that `auth.uid()` owns the Shop)
 - `call_next()`: error `queue_empty`. Moves the lowest-numbered Waiting Ticket in the current Queue Day to Called. Separate from marking one Served, so several may be Called at once. Its alerts are a `called` alert for that Ticket, then the Heads-ups the Tickets behind are now owed
   - `undo_served` sends no second `called` alert: the Customer was told once, and is in the chair
-- `mark_served(ticket_id)`, `undo_served(ticket_id)` (errors `undo_expired`, `rejoined`), `mark_no_show(ticket_id)` (error `too_early`), `remove_ticket(ticket_id)`
-  - `mark_no_show` waits the full five minutes from `called_at`; the Customer may be walking over, and a No-show is final. It frees the device, which is what makes a Rejoin possible
+- `mark_served(ticket_id)`, `undo_served(ticket_id)` (errors `undo_expired`, `back_in_queue`), `mark_no_show(ticket_id)` (error `too_early`), `remove_ticket(ticket_id)`
+  - `mark_no_show` waits the full five minutes from `called_at`; the Customer may be walking over, and a No-show is final. It frees the device, so the Customer can join again, at the back
   - `remove_ticket` takes a Ticket from the Queue or the chair alike, with `removed_reason = owner`
-  - `rejoined`: Done frees the device, so the Customer may already hold a new Ticket. Putting the old one back would give them two active Tickets, which the one-active-Ticket-per-device index refuses — and a raw `23505` is no way to tell an Owner that the person in front of them is queueing again
+  - `back_in_queue`: Done frees the device, so the Customer may already hold a new Ticket. Putting the old one back would give them two active Tickets, which the one-active-Ticket-per-device index refuses — and a raw `23505` is no way to tell an Owner that the person in front of them is queueing again
 - Every owner function raises `shop_inactive` when the caller runs no active Shop, because each one starts by locking their Shop
 - Every function that names a Ticket raises `ticket_not_found` when it is not one of the caller's, is not in their current Queue Day, or is no longer in a status the action accepts. One token for all three: an Owner learns nothing about another Shop's Queue, and a stale button on their own screen is told the same true thing — that Ticket is not one they can act on now
 - `start_last_call()`
@@ -213,8 +201,7 @@ Some helpers are never called from outside the database, and are revoked from ev
   - Removes the remaining Waiting Tickets, each with a `shop_closed` alert.
   - Resets `joining_state = open`.
   - Ends every one of the caller's Sign-ins at least `sign_in_max_days` old, on any device, by deleting their `auth.sessions` rows as `revoke_owner_sessions` does (ADR 0006). Younger Sign-ins and other Owners' are left alone, and a refused Close Shop ends none. Returns `{ carried_over, removed, signed_out }`, where `signed_out` says whether the calling device's own Sign-in was among them. Not Supabase's `[auth.sessions] timebox`, even on Pro: that logs Owners out mid-day.
-- `get_owner_queue()` → `{ shop: { id, name, joining_state }, waiting: [{ id, number, name, joined_at, origin, last_call_choice, carried_over }], called: [{ id, number, name, called_at, no_show_in_ms }], just_served: [{ id, number, name, undo_expires_in_ms }] }` for the current Queue Day
-  - `origin` is what the dashboard's "Rejoined" badge reads: the Ticket is at the back with a high number, but its Customer has been in the shop a while
+- `get_owner_queue()` → `{ shop: { id, name, joining_state }, waiting: [{ id, number, name, joined_at, last_call_choice, carried_over }], called: [{ id, number, name, called_at, no_show_in_ms }], just_served: [{ id, number, name, undo_expires_in_ms }] }` for the current Queue Day
   - `last_call_choice` and `carried_over` (#11) feed the Waiting rows' badges, and the Close Shop confirmation counts them the way `close_shop` will act: only an unspent carry choice moves
   - `no_show_in_ms` counts down to when No-show is allowed, measured by the database for the same reason `undo_expires_in_ms` is — a tablet with a wrong clock must not offer a button the function would answer `too_early`
   - `just_served` is the Tickets Served within the Undo window, most recent first, each also carrying the `called_at` and `no_show_in_ms` of the call it came from. It is what makes the Undo survive a reload and appear on the Shop's other phone — and `undo_served` leaves `called_at` alone, so the screen has to be able to put the Customer back in the chair they were already in rather than starting their clock again
@@ -237,7 +224,7 @@ Some helpers are never called from outside the database, and are revoked from ev
 - `estimate = (position + 1) × gap`, returned as a range of −30% to +30%, rounded to 5 minutes.
 
 ### Operator and cron functions (`service_role` only)
-- `create_shop(slug, name, owner_user_id, lat, lng, join_radius_m?, heads_up_threshold?, max_queue_size?)` → the Shop
+- `create_shop(slug, name, owner_user_id, heads_up_threshold?, max_queue_size?)` → the Shop
   - Inserts the Shop and opens its first Queue Day in one transaction, so a Shop can never exist without a current Queue Day.
   - Omitted settings take the column defaults, which are written down only in the schema.
   - The Owner's Auth user has to exist first, and lives outside this transaction: see [§8](#8-operator-admin-api).
@@ -272,8 +259,8 @@ Some helpers are never called from outside the database, and are revoked from ev
 ### Server Actions (mutations)
 | Action | Auth | Calls |
 |---|---|---|
-| `joinQueue(slug, name, coords)` | Device cookie (created here if missing) | `join_queue` |
-| `rejoinQueue(ticketId)`, `leaveQueue(ticketId)`, `chooseLastCall(ticketId, choice)` | Device cookie | Matching function |
+| `joinQueue(slug, formData)`, called by the join form's `useActionState` action | Device cookie (created here if missing) | `join_queue` |
+| `leaveQueue(ticketId)`, `chooseLastCall(ticketId, choice)` | Device cookie | Matching function |
 | `callNext()`, `markServed(id)`, `undoServed(id)`, `markNoShow(id)`, `removeTicket(id)`, `startLastCall()`, `cancelLastCall()`, `closeShop()` | Supabase session, Shop active | Matching function via the user-JWT client |
 | `signIn(email, password)`, `signOut()` | — | Supabase Auth. `signIn` rejects Deactivated Shops, and makes the password sign-in alone with the secret key to forward the Owner's IP (third-party.md §3) |
 | `signOutOtherDevices()` | Supabase session | Supabase Auth `signOut({ scope: "others" })`, through `endOtherSignIns` in `lib/auth/owner.ts` |
@@ -315,10 +302,10 @@ Requests need `Authorization: Bearer <OPERATOR_API_KEY>`, compared in constant t
 
 | Method & path | Body | Effect |
 |---|---|---|
-| `POST /api/operator/shops` | `{ slug, name, lat, lng, ownerEmail, ownerPassword, joinRadiusM?, headsUpThreshold?, maxQueueSize? }` | Creates the Auth user with `auth.admin.createUser({ email_confirm: true })`, the Shop and its first Queue Day. `ownerPassword` has the same ≥ 10 character minimum as a reset, so a created password is never weaker than a replaced one. If the Shop insert fails, deletes the Auth user. Returns the Shop, `queueUrl`, `qrUrl` |
+| `POST /api/operator/shops` | `{ slug, name, ownerEmail, ownerPassword, headsUpThreshold?, maxQueueSize? }`. Any other field is a 400, a Shop location included (ADR 0007) | Creates the Auth user with `auth.admin.createUser({ email_confirm: true })`, the Shop and its first Queue Day. `ownerPassword` has the same ≥ 10 character minimum as a reset, so a created password is never weaker than a replaced one. If the Shop insert fails, deletes the Auth user. Returns the Shop, `queueUrl`, `qrUrl` |
 | `GET /api/operator/shops` | — | `{ shops: [...] }`: every Shop with `ownerEmail`, `isActive` and `servedThisMonth`, oldest first |
 | `GET /api/operator/shops/[slug]` | — | One Shop, with `queueUrl` and `qrUrl` as the create returned them |
-| `PATCH /api/operator/shops/[slug]` | Any of `{ name, lat, lng, joinRadiusM, headsUpThreshold, maxQueueSize, isActive }` | Updates the Shop and returns it as `GET` does. Setting `isActive: false` also calls `revoke_owner_sessions`. A body naming `slug` is a 400 that says the slug cannot be changed; any other unknown field is a 400 too, so a typo cannot pass as a no-op |
+| `PATCH /api/operator/shops/[slug]` | Any of `{ name, headsUpThreshold, maxQueueSize, isActive }` | Updates the Shop and returns it as `GET` does. Setting `isActive: false` also calls `revoke_owner_sessions`. A body naming `slug` is a 400 that says the slug cannot be changed; any other unknown field is a 400 too, so a typo cannot pass as a no-op |
 | `POST /api/operator/shops/[slug]/owner-password` | `{ password }` (≥ 10 characters) | `auth.admin.updateUserById`, then `revoke_owner_sessions`. 204 |
 | `GET /api/operator/shops/[slug]/qr.png` | — | 1024×1024 PNG with error correction level M and a 4-module quiet zone, encoding `${APP_BASE_URL}/s/${slug}`. `Content-Disposition: inline; filename="<slug>-qr.png"` |
 | `GET /api/operator/billing?month=YYYY-MM` | — | `billing_summary`. Returns `{ month, shops: [{ slug, name, servedCount, amountSen }], totalSen }`. The month is required: the run is normally for the month just ended, and a default would guess |
@@ -390,13 +377,12 @@ It throws on a missing `URL` or `CRON_SECRET` and on a failed call, so a broken 
   - Heads-up fires once and not on join inside the threshold
   - Close Shop carry-over renumbering and removal
   - A carried-over Ticket can't carry twice; 3-day expiry
-  - Only one Rejoin; Rejoin skips the location check
+  - A No-show joins again from the same device, at the back
   - Undo within and after 2 minutes; No-show before and after 5 minutes
-  - Join Radius boundaries, including the accuracy tolerance and its 100 m cap
   - Close Shop ending the caller's old Sign-ins on every device, leaving young ones and other Owners' alone, and ending none when refused
   - Sign out other devices ending the Owner's other Sign-ins, keeping the calling device's and other Owners', and failing for a device already signed out
   - Owner sign-in forwarding `x-nf-client-connection-ip` (never `x-forwarded-for`) with the secret key, and looking up the Shop and signing out with the publishable key
-  - Close Shop refused while a Ticket is Called; Last Call cancel keeps choices; Leave while Called; Rejoin refused after Close Shop
+  - Close Shop refused while a Ticket is Called; Last Call cancel keeps choices; Leave while Called
   - Billing month boundaries in Malaysia time (a Ticket served at 23:59 MYT on the 31st vs 00:01 on the 1st)
   - Personal-data erasure
   - An Owner can't act on another Shop
@@ -418,6 +404,6 @@ It throws on a missing `URL` or `CRON_SECRET` and on a failed call, so a broken 
 1. **Close Shop is blocked while any Ticket is Called.** Auto-resolving would either bill an unconfirmed haircut or drop a real one.
 2. **Last Call can be cancelled** ("Reopen joining") before Close Shop. Existing stay/next-day choices are kept; a new Last Call can change them.
 3. **Carried-over Tickets are renumbered 1..k** in the new Queue Day, in their original order. They are at the front anyway, and keeping old numbers would clash with the new day's numbers.
-4. **Join Radius tolerance is `radius + min(accuracy, 100 m)`**, so at most 250 m with the default radius. Indoor GPS is often off by 20–100 m; the cap stops very inaccurate readings passing from far away. Tune per Shop during onboarding.
+4. *Withdrawn ([ADR 0007](../adr/0007-joining-needs-no-location.md)):* joining needs no location, so there is no Join Radius or tolerance to tune.
 5. **Leave is allowed while Called**, not only while Waiting, so the Owner frees the chair immediately instead of waiting 5 minutes for No-show.
-6. **Rejoin is only offered for a No-show in the current Queue Day.** Otherwise an old No-show would let a Customer join from anywhere, bypassing [ADR 0002](../adr/0002-join-radius-location-check.md).
+6. *Withdrawn with rule 4:* a No-show who wants to come back joins again like anyone else, at the back of the Queue.

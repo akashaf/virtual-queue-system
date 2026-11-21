@@ -111,10 +111,7 @@ export type Database = {
           heads_up_threshold: number
           id: string
           is_active: boolean
-          join_radius_m: number
           joining_state: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size: number
           name: string
           owner_user_id: string
@@ -126,10 +123,7 @@ export type Database = {
           heads_up_threshold?: number
           id?: string
           is_active?: boolean
-          join_radius_m?: number
           joining_state?: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size?: number
           name: string
           owner_user_id: string
@@ -141,10 +135,7 @@ export type Database = {
           heads_up_threshold?: number
           id?: string
           is_active?: boolean
-          join_radius_m?: number
           joining_state?: Database["public"]["Enums"]["joining_state"]
-          lat?: number
-          lng?: number
           max_queue_size?: number
           name?: string
           owner_user_id?: string
@@ -174,8 +165,6 @@ export type Database = {
             | Database["public"]["Enums"]["last_call_choice"]
             | null
           number: number
-          origin: Database["public"]["Enums"]["ticket_origin"]
-          parent_ticket_id: string | null
           queue_day_id: string
           removed_reason: Database["public"]["Enums"]["removed_reason"] | null
           served_at: string | null
@@ -195,8 +184,6 @@ export type Database = {
             | Database["public"]["Enums"]["last_call_choice"]
             | null
           number: number
-          origin: Database["public"]["Enums"]["ticket_origin"]
-          parent_ticket_id?: string | null
           queue_day_id: string
           removed_reason?: Database["public"]["Enums"]["removed_reason"] | null
           served_at?: string | null
@@ -216,8 +203,6 @@ export type Database = {
             | Database["public"]["Enums"]["last_call_choice"]
             | null
           number?: number
-          origin?: Database["public"]["Enums"]["ticket_origin"]
-          parent_ticket_id?: string | null
           queue_day_id?: string
           removed_reason?: Database["public"]["Enums"]["removed_reason"] | null
           served_at?: string | null
@@ -225,13 +210,6 @@ export type Database = {
           status?: Database["public"]["Enums"]["ticket_status"]
         }
         Relationships: [
-          {
-            foreignKeyName: "tickets_parent_ticket_id_fkey"
-            columns: ["parent_ticket_id"]
-            isOneToOne: false
-            referencedRelation: "tickets"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "tickets_queue_day_id_fkey"
             columns: ["queue_day_id"]
@@ -257,8 +235,6 @@ export type Database = {
         Args: {
           p_device_id: string
           p_name: string
-          p_origin: Database["public"]["Enums"]["ticket_origin"]
-          p_parent_ticket_id?: string
           p_shop: Database["public"]["Tables"]["shops"]["Row"]
         }
         Returns: {
@@ -274,8 +250,6 @@ export type Database = {
             | Database["public"]["Enums"]["last_call_choice"]
             | null
           number: number
-          origin: Database["public"]["Enums"]["ticket_origin"]
-          parent_ticket_id: string | null
           queue_day_id: string
           removed_reason: Database["public"]["Enums"]["removed_reason"] | null
           served_at: string | null
@@ -318,9 +292,6 @@ export type Database = {
       create_shop: {
         Args: {
           p_heads_up_threshold?: number
-          p_join_radius_m?: number
-          p_lat: number
-          p_lng: number
           p_max_queue_size?: number
           p_name: string
           p_owner_user_id: string
@@ -332,10 +303,7 @@ export type Database = {
           heads_up_threshold: number
           id: string
           is_active: boolean
-          join_radius_m: number
           joining_state: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size: number
           name: string
           owner_user_id: string
@@ -371,24 +339,8 @@ export type Database = {
       }
       get_owner_history: { Args: { p_days?: number }; Returns: Json }
       get_owner_queue: { Args: never; Returns: Json }
-      haversine_m: {
-        Args: {
-          p_lat_a: number
-          p_lat_b: number
-          p_lng_a: number
-          p_lng_b: number
-        }
-        Returns: number
-      }
       join_queue: {
-        Args: {
-          p_accuracy_m?: number
-          p_device_id: string
-          p_lat: number
-          p_lng: number
-          p_name: string
-          p_slug: string
-        }
+        Args: { p_device_id: string; p_name: string; p_slug: string }
         Returns: Json
       }
       leave_queue: {
@@ -403,10 +355,7 @@ export type Database = {
           heads_up_threshold: number
           id: string
           is_active: boolean
-          join_radius_m: number
           joining_state: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size: number
           name: string
           owner_user_id: string
@@ -427,10 +376,7 @@ export type Database = {
           heads_up_threshold: number
           id: string
           is_active: boolean
-          join_radius_m: number
           joining_state: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size: number
           name: string
           owner_user_id: string
@@ -455,10 +401,7 @@ export type Database = {
           heads_up_threshold: number
           id: string
           is_active: boolean
-          join_radius_m: number
           joining_state: Database["public"]["Enums"]["joining_state"]
-          lat: number
-          lng: number
           max_queue_size: number
           name: string
           owner_email: string
@@ -485,8 +428,6 @@ export type Database = {
             | Database["public"]["Enums"]["last_call_choice"]
             | null
           number: number
-          origin: Database["public"]["Enums"]["ticket_origin"]
-          parent_ticket_id: string | null
           queue_day_id: string
           removed_reason: Database["public"]["Enums"]["removed_reason"] | null
           served_at: string | null
@@ -502,10 +443,6 @@ export type Database = {
       }
       personal_data_retention: { Args: never; Returns: string }
       queue_day_started: { Args: { p_queue_day_id: string }; Returns: boolean }
-      rejoin_queue: {
-        Args: { p_device_id: string; p_ticket_id: string }
-        Returns: Json
-      }
       remove_ticket: { Args: { p_ticket_id: string }; Returns: Json }
       revoke_owner_sessions: { Args: { p_user_id: string }; Returns: undefined }
       served_count: {
@@ -533,7 +470,6 @@ export type Database = {
       joining_state: "open" | "last_call"
       last_call_choice: "stay" | "carry"
       removed_reason: "owner" | "close_shop" | "carry_over_expired"
-      ticket_origin: "scan" | "rejoin"
       ticket_status:
         | "waiting"
         | "called"
@@ -674,7 +610,6 @@ export const Constants = {
       joining_state: ["open", "last_call"],
       last_call_choice: ["stay", "carry"],
       removed_reason: ["owner", "close_shop", "carry_over_expired"],
-      ticket_origin: ["scan", "rejoin"],
       ticket_status: [
         "waiting",
         "called",

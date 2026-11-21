@@ -3,10 +3,8 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   signInAs,
   type OwnerClient,
 } from "./helpers";
@@ -27,9 +25,6 @@ async function join(slug: string, deviceId = crypto.randomUUID(), name = "Ali") 
     p_slug: slug,
     p_device_id: deviceId,
     p_name: name,
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   const { ticket } = (
@@ -178,26 +173,6 @@ describe("close_shop", () => {
     const row = await ticketRow(ticket.id);
     expect(row.status).toBe("removed");
     expect(row.removed_reason).toBe("close_shop");
-  });
-
-  test("Rejoin is refused once the No-show's Queue Day has closed", async () => {
-    const { owner, shop } = await createShop();
-    const ticket = await join(shop.slug);
-    const client = await signInAs(owner.email, owner.password);
-    await client.rpc("call_next");
-    await db.query(
-      "update public.tickets set called_at = called_at - interval '6 minutes' where id = $1",
-      [ticket.id],
-    );
-    await client.rpc("mark_no_show", { p_ticket_id: ticket.id });
-    await client.rpc("close_shop", { p_sign_in_max_days: 7 });
-
-    const { error } = await serviceClient().rpc("rejoin_queue", {
-      p_ticket_id: ticket.id,
-      p_device_id: ticket.deviceId,
-    });
-
-    expect(error?.message).toBe("not_rejoinable");
   });
 
   test("tells the removed Customer the shop closed, for the evening only", async () => {

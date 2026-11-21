@@ -1,8 +1,7 @@
-import { expect, join, seedShop, SHOP_LAT, SHOP_LNG, test } from "./helpers";
+import { expect, join, seedShop, test } from "./helpers";
 
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
 test("a page left open across a deploy reloads instead of failing every press", async ({

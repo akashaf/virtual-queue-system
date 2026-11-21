@@ -35,11 +35,6 @@ export function WaitingList({
                 {/* The one Call next will take, in the burgundy of the shop's
                     next step. */}
                 {index === 0 ? <Badge>Next</Badge> : null}
-                {/* They are at the back with a high number, but they have been
-                    in the shop a while. */}
-                {ticket.origin === "rejoin" ? (
-                  <Badge variant="secondary">Rejoined</Badge>
-                ) : null}
                 {ticket.carriedOver ? (
                   <Badge variant="secondary">Moved from previous day</Badge>
                 ) : null}

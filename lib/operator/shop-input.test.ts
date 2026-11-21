@@ -8,8 +8,6 @@ import {
 const valid = {
   slug: "kedai-ali",
   name: "Kedai Gunting Rambut Ali",
-  lat: 3.1319,
-  lng: 101.6841,
   ownerEmail: "ali@example.com",
   ownerPassword: "correct-horse-battery",
 };
@@ -33,7 +31,6 @@ describe("parseCreateShopInput", () => {
   test("leaves the optional settings out so the database defaults apply", () => {
     const result = parseCreateShopInput(valid);
 
-    expect(result.ok && result.value).not.toHaveProperty("joinRadiusM");
     expect(result.ok && result.value).not.toHaveProperty("headsUpThreshold");
     expect(result.ok && result.value).not.toHaveProperty("maxQueueSize");
   });
@@ -41,16 +38,26 @@ describe("parseCreateShopInput", () => {
   test("accepts the optional Shop settings", () => {
     const result = parseCreateShopInput({
       ...valid,
-      joinRadiusM: 80,
       headsUpThreshold: 2,
       maxQueueSize: 15,
     });
 
     expect(result).toEqual({
       ok: true,
-      value: { ...valid, joinRadiusM: 80, headsUpThreshold: 2, maxQueueSize: 15 },
+      value: { ...valid, headsUpThreshold: 2, maxQueueSize: 15 },
     });
   });
+
+  test("refuses a field it does not know rather than ignoring it", () => {
+    expect(rejectedField({ ...valid, nmae: "typo" })).toBe("nmae");
+  });
+
+  test.each(["lat", "lng"])(
+    "refuses %s, since joining needs no location (ADR 0007)",
+    (field) => {
+      expect(rejectedField({ ...valid, [field]: 1 })).toBe(field);
+    },
+  );
 
   test("rejects a body that is not an object", () => {
     expect(rejectedField(null)).toBe("body");
@@ -86,25 +93,6 @@ describe("parseCreateShopInput", () => {
     expect(rejectedField({ ...valid, name: 42 })).toBe("name");
   });
 
-  test("rejects coordinates outside the world", () => {
-    expect(rejectedField({ ...valid, lat: 91 })).toBe("lat");
-    expect(rejectedField({ ...valid, lat: -91 })).toBe("lat");
-    expect(rejectedField({ ...valid, lng: 181 })).toBe("lng");
-    expect(rejectedField({ ...valid, lng: -181 })).toBe("lng");
-  });
-
-  test("rejects coordinates that are not finite numbers", () => {
-    expect(rejectedField({ ...valid, lat: "3.13" })).toBe("lat");
-    expect(rejectedField({ ...valid, lat: Number.NaN })).toBe("lat");
-    expect(rejectedField({ ...valid, lng: Number.POSITIVE_INFINITY })).toBe("lng");
-    expect(rejectedField({ ...valid, lng: undefined })).toBe("lng");
-  });
-
-  test("accepts the edges of the coordinate ranges", () => {
-    expect(rejectedField({ ...valid, lat: 90, lng: 180 })).toBe("(accepted)");
-    expect(rejectedField({ ...valid, lat: -90, lng: -180 })).toBe("(accepted)");
-  });
-
   test("rejects an address that is not an email", () => {
     expect(rejectedField({ ...valid, ownerEmail: "ali" })).toBe("ownerEmail");
     expect(rejectedField({ ...valid, ownerEmail: "ali@" })).toBe("ownerEmail");
@@ -120,9 +108,6 @@ describe("parseCreateShopInput", () => {
   });
 
   test.each([
-    ["joinRadiusM", 0],
-    ["joinRadiusM", -1],
-    ["joinRadiusM", 12.5],
     ["headsUpThreshold", 0],
     ["headsUpThreshold", 2.5],
     ["maxQueueSize", 0],
@@ -132,7 +117,7 @@ describe("parseCreateShopInput", () => {
   });
 
   test("treats a null optional setting as absent", () => {
-    const result = parseCreateShopInput({ ...valid, joinRadiusM: null });
+    const result = parseCreateShopInput({ ...valid, maxQueueSize: null });
 
     expect(result).toEqual({ ok: true, value: valid });
   });
@@ -151,16 +136,10 @@ describe("parseUpdateShopInput", () => {
       value: { name: "Kedai Ali", isActive: false },
     });
     expect(
-      parseUpdateShopInput({
-        lat: 3.14,
-        lng: 101.7,
-        joinRadiusM: 80,
-        headsUpThreshold: 2,
-        maxQueueSize: 15,
-      }),
+      parseUpdateShopInput({ headsUpThreshold: 2, maxQueueSize: 15 }),
     ).toEqual({
       ok: true,
-      value: { lat: 3.14, lng: 101.7, joinRadiusM: 80, headsUpThreshold: 2, maxQueueSize: 15 },
+      value: { headsUpThreshold: 2, maxQueueSize: 15 },
     });
   });
 
@@ -179,6 +158,17 @@ describe("parseUpdateShopInput", () => {
     expect(rejectedUpdateField({ name: "Kedai Ali", nmae: "typo" })).toBe("nmae");
   });
 
+  test.each(["lat", "lng"])(
+    "refuses %s as unknown, since joining needs no location (ADR 0007)",
+    (field) => {
+      expect(parseUpdateShopInput({ [field]: 1 })).toEqual({
+        ok: false,
+        field,
+        message: "Unknown field.",
+      });
+    },
+  );
+
   test("refuses a body with nothing to update", () => {
     expect(rejectedUpdateField({})).toBe("body");
     expect(rejectedUpdateField(null)).toBe("body");
@@ -187,9 +177,6 @@ describe("parseUpdateShopInput", () => {
 
   test("checks each field as creation does", () => {
     expect(rejectedUpdateField({ name: "   " })).toBe("name");
-    expect(rejectedUpdateField({ lat: 91 })).toBe("lat");
-    expect(rejectedUpdateField({ lng: "101.7" })).toBe("lng");
-    expect(rejectedUpdateField({ joinRadiusM: 0 })).toBe("joinRadiusM");
     expect(rejectedUpdateField({ headsUpThreshold: 2.5 })).toBe("headsUpThreshold");
     expect(rejectedUpdateField({ maxQueueSize: "30" })).toBe("maxQueueSize");
   });
@@ -201,7 +188,7 @@ describe("parseUpdateShopInput", () => {
   });
 
   test("treats null as a bad value, since no setting can be unset", () => {
-    expect(rejectedUpdateField({ joinRadiusM: null })).toBe("joinRadiusM");
+    expect(rejectedUpdateField({ maxQueueSize: null })).toBe("maxQueueSize");
     expect(rejectedUpdateField({ name: null })).toBe("name");
   });
 });

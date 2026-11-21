@@ -6,10 +6,8 @@ import { formatTicketNumber } from "@/lib/ticket";
 import {
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
 } from "./helpers";
 
 const APP_ID = "00000000-0000-4000-8000-000000000000";
@@ -48,9 +46,6 @@ async function join(slug: string, deviceId = crypto.randomUUID()) {
     p_slug: slug,
     p_device_id: deviceId,
     p_name: "Ali",
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   const envelope = data as unknown as {

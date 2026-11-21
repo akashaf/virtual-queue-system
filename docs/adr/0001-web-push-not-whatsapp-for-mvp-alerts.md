@@ -9,5 +9,5 @@ Testing in production showed that the "keep this page open" fallback does not ho
 - **Advice comes before joining, never after.** The Home Screen app does not share cookies with Safari, so a Ticket joined in Safari stays in Safari. Advising someone to install after they join would put them in the Queue twice.
 - **Installing is required; allowing notifications is not.** A refusal cannot be asked again, so requiring it would lock a Customer out for good. A Customer who declines still joins and gets the in-page alerts.
 - **iOS older than 16.4 is exempt.** It has no Web Push even when installed, so it joins from Safari as before.
-- **Existing Tickets are exempt.** A Ticket already joined in Safari keeps working there, and Rejoin from a No-show page stays allowed wherever that page is open.
+- **Existing Tickets are exempt.** A Ticket already joined in Safari keeps working there. (A No-show page's way back in was exempt too until [ADR 0007](0007-joining-needs-no-location.md) made it an ordinary join, which meets the gate like any other.)
 - **Accepted cost.** An iPhone Customer who will not install cannot get a Ticket. They wait in the shop as an In-person Customer, unrecorded and unbilled. We chose reliable alerts over that lost Served Ticket for the MVP, and may revisit it with an escape link, or with WhatsApp in phase 2.

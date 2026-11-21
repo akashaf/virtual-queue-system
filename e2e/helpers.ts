@@ -3,9 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import type { Database } from "../lib/supabase/database.types";
 import { readLocalSupabase } from "../tests/local-supabase";
-import { SHOP_LAT, SHOP_LNG } from "../tests/shop-location";
-
-export { SHOP_LAT, SHOP_LNG };
 
 /**
  * Playwright's `test`, failing any test in which a page breaks the
@@ -81,8 +78,6 @@ export async function seedShop({ isActive = true, maxQueueSize = 30 } = {}) {
     p_slug: `shop-${crypto.randomUUID().slice(0, 8)}`,
     p_name: "Kedai Gunting Rambut Ali",
     p_owner_user_id: owner.id,
-    p_lat: SHOP_LAT,
-    p_lng: SHOP_LNG,
     p_max_queue_size: maxQueueSize,
   });
   if (shopError) throw shopError;
@@ -98,9 +93,6 @@ export async function seedTicket(slug: string, name: string) {
     p_slug: slug,
     p_device_id: crypto.randomUUID(),
     p_name: name,
-    p_lat: SHOP_LAT,
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
 }

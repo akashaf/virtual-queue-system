@@ -16,12 +16,10 @@ import type { Dictionary } from "@/lib/i18n";
 export function Ended({
   ticket,
   dict,
-  onRejoin,
   onDismiss,
 }: {
   ticket: NonNullable<CustomerView["ticket"]>;
   dict: Dictionary;
-  onRejoin: () => void;
   onDismiss: () => void;
 }) {
   switch (ticket.status) {
@@ -36,20 +34,11 @@ export function Ended({
       );
 
     case "no_show":
-      return ticket.canRejoin ? (
+      // Back to the ordinary join form: a fresh Join, at the back of the Queue.
+      return (
         <Ending
           title={dict.noShowTitle}
           action={dict.joinAgain}
-          onAction={onRejoin}
-        />
-      ) : (
-        // Still a way on, even though the offer has gone. The server keeps
-        // answering with this Ticket all day, so without one the Customer would
-        // scan the QR code as told and land straight back on this screen.
-        <Ending
-          title={dict.noShowTitle}
-          detail={dict.scanToJoinAgain}
-          action={dict.joinButton}
           onAction={onDismiss}
         />
       );

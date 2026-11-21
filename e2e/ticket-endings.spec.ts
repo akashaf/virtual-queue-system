@@ -4,16 +4,12 @@ import {
   expect,
   join,
   seedShop,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   test,
 } from "./helpers";
 
-// Standing at the shop's front door, which is what the Join Radius asks for.
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
 /**
@@ -113,17 +109,21 @@ test("No-show waits five minutes, then lets the Customer come back", async ({
   await expect(page.getByText("You missed your turn")).toBeVisible();
   await expect(dashboard.getByText("Waiting 0 · In chair 0")).toBeVisible();
 
-  // The way back in skips the location check, so no prompt appears.
+  // Join again is the ordinary join form: a fresh Join, at the back.
   await page.getByRole("button", { name: "Join again" }).click();
+  await page.getByLabel("Your name").fill("Ali");
+  await page.getByRole("button", { name: "Join queue" }).click();
 
   await expect(page.getByText("#002")).toBeVisible();
-  const row = dashboard.getByRole("main").getByRole("listitem").filter({ hasText: "Ali" });
-  await expect(row).toContainText("Rejoined");
+  await expect(dashboard.getByText("Waiting 1 · In chair 0")).toBeVisible();
 
   await owner.close();
 });
 
-test("a Customer may only rejoin once from one scan", async ({ page, browser }) => {
+test("a Customer who misses their turn twice can still join again", async ({
+  page,
+  browser,
+}) => {
   const { email, password, shop } = await seedShop();
   await join(page, shop.slug, "Ali");
 
@@ -133,20 +133,14 @@ test("a Customer may only rejoin once from one scan", async ({ page, browser }) 
   await callAndGiveUp(dashboard, shop.id);
   await expect(page.getByText("You missed your turn")).toBeVisible();
   await page.getByRole("button", { name: "Join again" }).click();
+  await page.getByLabel("Your name").fill("Ali");
+  await page.getByRole("button", { name: "Join queue" }).click();
   await expect(page.getByText("#002")).toBeVisible();
 
-  // Missing the rejoined Ticket too leaves no second way in: one scan, one Rejoin.
   await callAndGiveUp(dashboard, shop.id);
 
   await expect(page.getByText("You missed your turn")).toBeVisible();
-  await expect(
-    page.getByText("Scan the QR code at the shop to join again"),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join again" })).toHaveCount(0);
-
-  // The offer has gone, but the screen has not: tapping past it is what makes
-  // scanning the QR code — the very thing it asks for — lead anywhere.
-  await page.getByRole("button", { name: "Join queue" }).click();
+  await page.getByRole("button", { name: "Join again" }).click();
   await expect(page.getByLabel("Your name")).toBeVisible();
 
   await owner.close();

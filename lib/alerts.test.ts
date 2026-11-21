@@ -39,7 +39,6 @@ function view(
       lastCallChoice: null,
       carriedOver: false,
       removedReason: null,
-      canRejoin: false,
       ...ticket,
     },
     estimate: null,
@@ -142,7 +141,7 @@ describe("nextPageAlerts: Heads-up", () => {
     expect(alerts.headsUpTicketId).toBeNull();
   });
 
-  test("does not fire for a Rejoin, which is a new Ticket rather than a move", () => {
+  test("does not fire for joining again, which is a new Ticket rather than a move", () => {
     const alerts = watch(
       view({ id: "old", status: "no_show", position: 0 }),
       view({ id: "new", position: 1 }),

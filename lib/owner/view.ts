@@ -1,7 +1,6 @@
 import type { Database } from "@/lib/supabase/database.types";
 
 type JoiningState = Database["public"]["Enums"]["joining_state"];
-type TicketOrigin = Database["public"]["Enums"]["ticket_origin"];
 type LastCallChoice = Database["public"]["Enums"]["last_call_choice"];
 
 export interface WaitingTicket {
@@ -10,11 +9,6 @@ export interface WaitingTicket {
   /** Null only after personal data has been erased, 30 days on. */
   name: string | null;
   joinedAt: string;
-  /**
-   * How the Customer got here. A Rejoin sits at the back with a high number, but
-   * its Customer has been in the shop a while — worth saying on the screen.
-   */
-  origin: TicketOrigin;
   /** What this Customer answered during Last Call, if anything yet. */
   lastCallChoice: LastCallChoice | null;
   /** Moved from the previous Queue Day; one carry is all a Ticket gets. */
@@ -87,7 +81,6 @@ interface OwnerQueueJson {
     number: number;
     name: string | null;
     joined_at: string;
-    origin: TicketOrigin;
     last_call_choice: LastCallChoice | null;
     carried_over: boolean;
   }[];
@@ -193,7 +186,6 @@ export function toOwnerQueue(json: unknown): OwnerQueue {
       number: ticket.number,
       name: ticket.name,
       joinedAt: ticket.joined_at,
-      origin: ticket.origin,
       lastCallChoice: ticket.last_call_choice,
       carriedOver: ticket.carried_over,
     })),
@@ -212,7 +204,7 @@ export const OWNER_ERRORS = [
   "queue_empty",
   "ticket_not_found",
   "undo_expired",
-  "rejoined",
+  "back_in_queue",
   "too_early",
   "tickets_still_called",
 ] as const;

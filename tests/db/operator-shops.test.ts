@@ -6,11 +6,9 @@ import type { Client } from "pg";
 import {
   anonClient,
   connectDb,
-  metresNorthOf,
   resetTestData,
   serviceClient,
   sessionCount,
-  SHOP_LNG,
   signInAs,
   uniqueSlug,
 } from "./helpers";
@@ -48,8 +46,6 @@ function body(overrides: Record<string, unknown> = {}) {
   return {
     slug: uniqueSlug(),
     name: "Kedai Gunting Rambut Ali",
-    lat: 3.1319,
-    lng: 101.6841,
     ownerEmail: `owner-${crypto.randomUUID()}@example.test`,
     ownerPassword: "correct-horse-battery",
     ...overrides,
@@ -133,9 +129,6 @@ async function joinQueue(slug: string) {
     p_slug: slug,
     p_device_id: crypto.randomUUID(),
     p_name: "Ali",
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
 }
 
@@ -159,9 +152,6 @@ describe("POST /api/operator/shops", () => {
         slug: "kedai-ali-1",
         name: "Kedai Gunting Rambut Ali",
         ownerEmail: payload.ownerEmail.toLowerCase(),
-        lat: 3.1319,
-        lng: 101.6841,
-        joinRadiusM: 150,
         headsUpThreshold: 3,
         maxQueueSize: 30,
         isActive: true,
@@ -191,12 +181,11 @@ describe("POST /api/operator/shops", () => {
 
   test("passes the optional Shop settings through", async () => {
     const response = await post(
-      body({ joinRadiusM: 80, headsUpThreshold: 2, maxQueueSize: 15 }),
+      body({ headsUpThreshold: 2, maxQueueSize: 15 }),
     );
 
     const { shop } = await response.json();
     expect(shop).toMatchObject({
-      joinRadiusM: 80,
       headsUpThreshold: 2,
       maxQueueSize: 15,
     });
@@ -254,6 +243,16 @@ describe("POST /api/operator/shops", () => {
         error: "invalid_body",
         field: "slug",
       });
+      expect(await ownerExists(payload.ownerEmail)).toBe(false);
+    });
+
+    test("400 for a Shop location, which joining no longer needs (ADR 0007)", async () => {
+      const payload = body({ lat: 3.1319, lng: 101.6841 });
+
+      const response = await post(payload);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "invalid_body", field: "lat" });
       expect(await ownerExists(payload.ownerEmail)).toBe(false);
     });
 
@@ -422,9 +421,6 @@ describe("PATCH /api/operator/shops/[slug]", () => {
 
     const response = await patch(shop.slug, {
       name: "Kedai Ali Baru",
-      lat: 3.2,
-      lng: 101.7,
-      joinRadiusM: 80,
       headsUpThreshold: 2,
       maxQueueSize: 15,
     });
@@ -434,9 +430,6 @@ describe("PATCH /api/operator/shops/[slug]", () => {
       shop: {
         ...shop,
         name: "Kedai Ali Baru",
-        lat: 3.2,
-        lng: 101.7,
-        joinRadiusM: 80,
         headsUpThreshold: 2,
         maxQueueSize: 15,
       },
@@ -467,8 +460,13 @@ describe("PATCH /api/operator/shops/[slug]", () => {
   test("400 with the offending field for a bad value, an unknown field or an empty body", async () => {
     const { shop } = await createShopViaApi();
 
-    expect(await (await patch(shop.slug, { joinRadiusM: 0 })).json()).toMatchObject({
-      field: "joinRadiusM",
+    expect(await (await patch(shop.slug, { maxQueueSize: 0 })).json()).toMatchObject({
+      field: "maxQueueSize",
+    });
+    // A Shop has no location any more (ADR 0007).
+    expect(await (await patch(shop.slug, { lat: 3.1319 })).json()).toMatchObject({
+      field: "lat",
+      message: "Unknown field.",
     });
     expect(await (await patch(shop.slug, { ownerEmail: "x@example.test" })).json()).toMatchObject({
       field: "ownerEmail",

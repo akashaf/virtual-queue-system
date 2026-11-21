@@ -131,8 +131,8 @@ export function initPush(): Promise<boolean> {
 /**
  * Points this browser's OneSignal user at the Ticket the Customer holds now:
  * the Ticket id is the External ID the server sends to, and never the device
- * id, which is the Customer's whole claim to the Ticket (ADR 0005). A Rejoin
- * logs in again and moves the subscription to the new Ticket.
+ * id, which is the Customer's whole claim to the Ticket (ADR 0005). Joining
+ * again logs in again and moves the subscription to the new Ticket.
  *
  * Resolves to whether this browser will get the Ticket's pushes.
  */

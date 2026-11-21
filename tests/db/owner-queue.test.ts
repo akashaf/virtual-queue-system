@@ -4,10 +4,8 @@ import {
   anonClient,
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   signInAs,
 } from "./helpers";
 
@@ -29,7 +27,6 @@ interface OwnerQueue {
     number: number;
     name: string;
     joined_at: string;
-    origin: string;
   }[];
   called: {
     id: string;
@@ -53,9 +50,6 @@ async function join(slug: string, name: string) {
     p_slug: slug,
     p_device_id: crypto.randomUUID(),
     p_name: name,
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   return (data as unknown as { result: { ticket: { id: string } } }).result.ticket;
@@ -94,7 +88,6 @@ describe("get_owner_queue", () => {
         number: 1,
         name: "Ali",
         joined_at: expect.any(String),
-        origin: "scan",
         last_call_choice: null,
         carried_over: false,
       },
@@ -103,7 +96,6 @@ describe("get_owner_queue", () => {
         number: 2,
         name: "Siti",
         joined_at: expect.any(String),
-        origin: "scan",
         last_call_choice: null,
         carried_over: false,
       },
@@ -169,30 +161,6 @@ describe("get_owner_queue", () => {
     const queue = await ownerQueue(owner.email, owner.password);
 
     expect(queue.waiting).toEqual([]);
-  });
-
-  test("marks a Ticket the Customer rejoined onto, so the Owner knows why it is late", async () => {
-    const { owner, shop } = await createShop();
-    const ticket = await join(shop.slug, "Ali");
-    const client = await signInAs(owner.email, owner.password);
-    await client.rpc("call_next");
-    await db.query(
-      "update public.tickets set called_at = now() - interval '6 minutes' where id = $1",
-      [ticket.id],
-    );
-    await client.rpc("mark_no_show", { p_ticket_id: ticket.id });
-    await serviceClient().rpc("rejoin_queue", {
-      p_ticket_id: ticket.id,
-      p_device_id: (
-        await db.query("select device_id from public.tickets where id = $1", [ticket.id])
-      ).rows[0].device_id,
-    });
-
-    const queue = await ownerQueue(owner.email, owner.password);
-
-    expect(queue.waiting).toEqual([
-      expect.objectContaining({ number: 2, name: "Ali", origin: "rejoin" }),
-    ]);
   });
 
   test("counts down to when the Owner may give up on a Called Customer", async () => {

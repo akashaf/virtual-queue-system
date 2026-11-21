@@ -27,8 +27,8 @@ export function ownerErrorMessage(reason: OwnerError | "failed" | "unreachable")
       return "Too late to undo that";
     case "too_early":
       return "Give them a few more minutes";
-    case "rejoined":
-      return "That customer has already rejoined the queue";
+    case "back_in_queue":
+      return "That customer is already back in the queue";
     case "tickets_still_called":
       return CHAIRS_STILL_BUSY;
     case "shop_inactive":

@@ -8,12 +8,9 @@ export const MIN_OWNER_PASSWORD_LENGTH = 10;
 export interface CreateShopInput {
   slug: string;
   name: string;
-  lat: number;
-  lng: number;
   ownerEmail: string;
   ownerPassword: string;
   /** Left out when the Operator didn't ask for one, so the column default applies. */
-  joinRadiusM?: number;
   headsUpThreshold?: number;
   maxQueueSize?: number;
 }
@@ -21,9 +18,6 @@ export interface CreateShopInput {
 /** What `PATCH /api/operator/shops/[slug]` may change: everything but the slug and the Owner. */
 export interface UpdateShopInput {
   name?: string;
-  lat?: number;
-  lng?: number;
-  joinRadiusM?: number;
   headsUpThreshold?: number;
   maxQueueSize?: number;
   isActive?: boolean;
@@ -34,16 +28,21 @@ export type ParsedCreateShopInput = { ok: true; value: CreateShopInput } | Rejec
 export type ParsedUpdateShopInput = { ok: true; value: UpdateShopInput } | Rejected;
 export type ParsedOwnerPasswordInput = { ok: true; value: { password: string } } | Rejected;
 
-const SETTINGS = ["joinRadiusM", "headsUpThreshold", "maxQueueSize"] as const;
+const SETTINGS = ["headsUpThreshold", "maxQueueSize"] as const;
+const CREATE_FIELDS = new Set(["slug", "name", "ownerEmail", "ownerPassword", ...SETTINGS]);
 
 /**
  * Validates a `POST /api/operator/shops` body. The database enforces all of this
  * again; checking here turns constraint violations into messages that say which
- * field was wrong.
+ * field was wrong. An unknown field is refused, as on update, so a typo (or a
+ * Shop location, which ADR 0007 retired) cannot pass silently.
  */
 export function parseCreateShopInput(body: unknown): ParsedCreateShopInput {
   const input = asObject(body);
   if (!input) return reject("body", "Expected a JSON object.");
+
+  const unknown = Object.keys(input).find((field) => !CREATE_FIELDS.has(field));
+  if (unknown !== undefined) return reject(unknown, "Unknown field.");
 
   const slug = input.slug;
   if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) {
@@ -53,12 +52,6 @@ export function parseCreateShopInput(body: unknown): ParsedCreateShopInput {
   const name = parseName(input.name);
   if (name === undefined) return reject("name", NAME_MESSAGE);
 
-  const lat = parseCoordinate(input.lat, 90);
-  if (lat === undefined) return reject("lat", LAT_MESSAGE);
-
-  const lng = parseCoordinate(input.lng, 180);
-  if (lng === undefined) return reject("lng", LNG_MESSAGE);
-
   const ownerEmail = input.ownerEmail;
   if (typeof ownerEmail !== "string" || !isEmail(ownerEmail)) {
     return reject("ownerEmail", "Must be an email address.");
@@ -67,7 +60,7 @@ export function parseCreateShopInput(body: unknown): ParsedCreateShopInput {
   const ownerPassword = input.ownerPassword;
   if (!isStrongEnough(ownerPassword)) return reject("ownerPassword", PASSWORD_MESSAGE);
 
-  const value: CreateShopInput = { slug, name, lat, lng, ownerEmail, ownerPassword };
+  const value: CreateShopInput = { slug, name, ownerEmail, ownerPassword };
 
   for (const field of SETTINGS) {
     const raw = input[field];
@@ -107,19 +100,6 @@ export function parseUpdateShopInput(body: unknown): ParsedUpdateShopInput {
         value.name = name;
         break;
       }
-      case "lat": {
-        const lat = parseCoordinate(raw, 90);
-        if (lat === undefined) return reject(field, LAT_MESSAGE);
-        value.lat = lat;
-        break;
-      }
-      case "lng": {
-        const lng = parseCoordinate(raw, 180);
-        if (lng === undefined) return reject(field, LNG_MESSAGE);
-        value.lng = lng;
-        break;
-      }
-      case "joinRadiusM":
       case "headsUpThreshold":
       case "maxQueueSize": {
         const setting = parseSetting(raw);
@@ -153,8 +133,6 @@ export function parseOwnerPasswordInput(body: unknown): ParsedOwnerPasswordInput
 }
 
 const NAME_MESSAGE = "Must not be blank.";
-const LAT_MESSAGE = "Must be a number between -90 and 90.";
-const LNG_MESSAGE = "Must be a number between -180 and 180.";
 const SETTING_MESSAGE = "Must be a whole number of at least 1.";
 const PASSWORD_MESSAGE = `Must be at least ${MIN_OWNER_PASSWORD_LENGTH} characters.`;
 
@@ -166,11 +144,6 @@ function asObject(body: unknown): Record<string, unknown> | null {
 function parseName(raw: unknown): string | undefined {
   const name = typeof raw === "string" ? raw.trim() : "";
   return name === "" ? undefined : name;
-}
-
-function parseCoordinate(raw: unknown, limit: number): number | undefined {
-  if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
-  return Math.abs(raw) <= limit ? raw : undefined;
 }
 
 function parseSetting(raw: unknown): number | undefined {

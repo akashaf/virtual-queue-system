@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Client } from "pg";
-import { connectDb, createShop, resetTestData, SHOP_LAT, SHOP_LNG } from "./helpers";
+import { connectDb, createShop, resetTestData } from "./helpers";
 
 let db: Client;
 
@@ -25,7 +25,6 @@ async function insertTicket(
     customer_name: "Ali",
     device_id: crypto.randomUUID(),
     status: "waiting",
-    origin: "scan",
     ...overrides,
   };
   const columns = Object.keys(row);
@@ -112,34 +111,5 @@ describe("tickets constraints", () => {
     await expect(insertTicket(shop, { number: 0 })).rejects.toThrow(
       /tickets_number_positive/,
     );
-  });
-});
-
-describe("haversine_m", () => {
-  async function distance(latA: number, lngA: number, latB: number, lngB: number) {
-    const { rows } = await db.query(
-      "select public.haversine_m($1, $2, $3, $4) as m",
-      [latA, lngA, latB, lngB],
-    );
-    return rows[0].m as number;
-  }
-
-  test("is zero for the same point", async () => {
-    expect(await distance(SHOP_LAT, SHOP_LNG, SHOP_LAT, SHOP_LNG)).toBe(0);
-  });
-
-  test("measures a degree of latitude as ~111.2 km", async () => {
-    expect(await distance(0, 0, 1, 0)).toBeCloseTo(111194.93, 1);
-  });
-
-  test("measures Kuala Lumpur to Singapore to within a kilometre", async () => {
-    // The great-circle distance, which is shorter than the ~350 km drive.
-    expect(await distance(SHOP_LAT, SHOP_LNG, 1.3521, 103.8198)).toBeCloseTo(309_000, -3);
-  });
-
-  test("is symmetric", async () => {
-    const there = await distance(SHOP_LAT, SHOP_LNG, 1.3521, 103.8198);
-    const back = await distance(1.3521, 103.8198, SHOP_LAT, SHOP_LNG);
-    expect(there).toBeCloseTo(back, 6);
   });
 });

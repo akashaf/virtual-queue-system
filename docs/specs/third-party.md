@@ -127,11 +127,10 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). How each service is used in c
   - Unhandled errors
   - Push send failures (OneSignal refusing or unreachable), with the status code only
   - Unexpected function errors (anything not in the known error-code list), through `functionErrorReason`, which passes known codes through unreported. It leaves out the error's `details`, which Postgres fills with the failing row
-  - Geolocation timeouts, as breadcrumbs only
   - Content-Security-Policy violation reports, sent by the browser itself ([§9](#9-content-security-policy))
 - **Privacy:**
   - `sendDefaultPii: false`
-  - Scrub `customer_name` and any `lat`/`lng`, and their `p_`-prefixed function arguments, from events and breadcrumbs by key
+  - Scrub `customer_name`, and its `p_name` function argument, from events and breadcrumbs by key
   - No session replay in the MVP
 - **Alert rule:** email the Operator on any new issue in production.
 
@@ -143,12 +142,11 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). How each service is used in c
 
 ## 7. Operator runbook: onboarding a Shop
 
-1. Get the shop's coordinates: long-press the shop in Google Maps and copy the lat,lng.
-2. Postman: `POST /api/operator/shops` with slug, name, lat, lng, owner email and a generated password.
-3. Postman: `GET /api/operator/shops/{slug}/qr.png`, save it, and put it in the poster.
-4. Stand inside the shop and join the queue from a phone to confirm the Join Radius. If needed, adjust `joinRadiusM` with `PATCH`.
-5. Give the Owner their login and a one-page guide: Call next → Done → Last Call → Close Shop.
-6. Monthly: `GET /api/operator/billing?month=YYYY-MM`, then send each Owner their amount (Served × RM0.25) for payment by DuitNow or bank transfer.
+1. Postman: `POST /api/operator/shops` with slug, name, owner email and a generated password.
+2. Postman: `GET /api/operator/shops/{slug}/qr.png`, save it, and put it in the poster.
+3. Scan the poster and join the queue from a phone to confirm it works.
+4. Give the Owner their login and a one-page guide: Call next → Done → Last Call → Close Shop.
+5. Monthly: `GET /api/operator/billing?month=YYYY-MM`, then send each Owner their amount (Served × RM0.25) for payment by DuitNow or bank transfer.
 
 ## 8. Upgrade triggers
 

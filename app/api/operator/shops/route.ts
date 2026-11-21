@@ -52,9 +52,6 @@ export const POST = operatorRoute(async (request) => {
     p_slug: input.slug,
     p_name: input.name,
     p_owner_user_id: created.user.id,
-    p_lat: input.lat,
-    p_lng: input.lng,
-    p_join_radius_m: input.joinRadiusM,
     p_heads_up_threshold: input.headsUpThreshold,
     p_max_queue_size: input.maxQueueSize,
   });

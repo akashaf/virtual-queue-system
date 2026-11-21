@@ -3,11 +3,9 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serveOne,
   serviceClient,
-  SHOP_LNG,
   signInAs,
   uniqueSlug,
 } from "./helpers";
@@ -27,27 +25,14 @@ interface JoinArgs {
   slug: string;
   deviceId?: string;
   name?: string;
-  lat?: number;
-  lng?: number;
-  accuracyM?: number | null;
 }
 
 /** Calls `join_queue` the way the joinQueue Server Action does. */
-function join({
-  slug,
-  deviceId = crypto.randomUUID(),
-  name = "Ali",
-  lat = metresNorthOf(0),
-  lng = SHOP_LNG,
-  accuracyM = 0,
-}: JoinArgs) {
+function join({ slug, deviceId = crypto.randomUUID(), name = "Ali" }: JoinArgs) {
   return serviceClient().rpc("join_queue", {
     p_slug: slug,
     p_device_id: deviceId,
     p_name: name,
-    p_lat: lat,
-    p_lng: lng,
-    ...(accuracyM === null ? {} : { p_accuracy_m: accuracyM }),
   });
 }
 
@@ -68,7 +53,6 @@ interface JoinEnvelope {
       number: number;
       status: string;
       position: number;
-      can_rejoin: boolean;
     } | null;
   };
   alerts: unknown[];
@@ -104,7 +88,6 @@ describe("join_queue", () => {
       last_call_choice: null,
       carried_over: false,
       removed_reason: null,
-      can_rejoin: false,
     });
     // Joining raises none: the Customer is looking at the page already.
     expect(alerts).toEqual([]);
@@ -123,7 +106,7 @@ describe("join_queue", () => {
     expect(third.result.shop.waiting_count).toBe(3);
   });
 
-  test("stores the name trimmed, the device and the scan origin", async () => {
+  test("stores the name trimmed and the device", async () => {
     const { shop } = await createShop();
     const deviceId = crypto.randomUUID();
 
@@ -134,13 +117,12 @@ describe("join_queue", () => {
     });
 
     const { rows } = await db.query(
-      "select customer_name, device_id, origin, status, shop_id, queue_day_id from public.tickets where id = $1",
+      "select customer_name, device_id, status, shop_id, queue_day_id from public.tickets where id = $1",
       [result.ticket?.id],
     );
     expect(rows[0]).toEqual({
       customer_name: "Siti",
       device_id: deviceId,
-      origin: "scan",
       status: "waiting",
       shop_id: shop.id,
       queue_day_id: shop.current_queue_day_id,
@@ -208,14 +190,6 @@ describe("join_queue errors", () => {
     expect(result.ticket?.number).toBe(1);
   });
 
-  test("refuses a Customer outside the Join Radius", async () => {
-    const { shop } = await createShop();
-
-    const { error } = await join({ slug: shop.slug, lat: metresNorthOf(151) });
-
-    expect(error?.message).toBe("too_far");
-  });
-
   test("refuses to join a full Queue", async () => {
     const { shop } = await createShop({ p_max_queue_size: 2 });
     await joinOrThrow({ slug: shop.slug });
@@ -254,17 +228,6 @@ describe("join_queue errors", () => {
     expect(result.ticket?.number).toBe(3);
   });
 
-  test("tells a Customer standing outside a full Queue that they are too far", async () => {
-    // Being far away is the reason they may not join at all; "check back soon"
-    // would be the wrong advice.
-    const { shop } = await createShop({ p_max_queue_size: 1 });
-    await joinOrThrow({ slug: shop.slug });
-
-    const { error } = await join({ slug: shop.slug, lat: metresNorthOf(400) });
-
-    expect(error?.message).toBe("too_far");
-  });
-
   test("refuses a blank name", async () => {
     const { shop } = await createShop();
 
@@ -296,59 +259,10 @@ describe("join_queue errors", () => {
       p_slug: shop.slug,
       p_device_id: crypto.randomUUID(),
       p_name: null as unknown as string,
-      p_lat: metresNorthOf(0),
-      p_lng: SHOP_LNG,
-      p_accuracy_m: 0,
     });
 
     expect(error?.code).toBe("23514");
     expect(data).toBeNull();
-  });
-});
-
-describe("join_queue and the Join Radius", () => {
-  test.each([
-    ["just inside the radius", 149, 0, true],
-    ["just outside the radius", 151, 0, false],
-    ["inside once the fix's own accuracy is allowed", 199, 50, true],
-    ["outside even with that accuracy", 201, 50, false],
-    ["inside with the accuracy capped at 100 m", 249, 300, true],
-    ["outside because the cap stops a vague fix", 251, 300, false],
-    ["outside when no accuracy is reported at all", 151, null, false],
-    ["inside when no accuracy is reported at all", 149, null, true],
-  ])("%s", async (_label, metres, accuracyM, accepted) => {
-    const { shop } = await createShop();
-
-    const { data, error } = await join({
-      slug: shop.slug,
-      lat: metresNorthOf(metres),
-      accuracyM,
-    });
-
-    if (accepted) {
-      expect(error).toBeNull();
-      expect((data as unknown as JoinEnvelope).result.ticket?.number).toBe(1);
-    } else {
-      expect(error?.message).toBe("too_far");
-    }
-  });
-
-  test("measures east-west distance too, not just latitude", async () => {
-    const { shop } = await createShop();
-    // One degree of longitude is ~111 km at the equator; 0.01° here is ~1.1 km.
-    const { error } = await join({ slug: shop.slug, lng: SHOP_LNG + 0.01 });
-
-    expect(error?.message).toBe("too_far");
-  });
-
-  test("honours a Shop's own Join Radius", async () => {
-    const { shop } = await createShop({ p_join_radius_m: 20 });
-
-    const inside = await join({ slug: shop.slug, lat: metresNorthOf(19) });
-    const outside = await join({ slug: shop.slug, lat: metresNorthOf(21) });
-
-    expect(inside.error).toBeNull();
-    expect(outside.error?.message).toBe("too_far");
   });
 });
 
@@ -371,8 +285,8 @@ describe("join_queue under concurrency", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       await blocker.query(
-        `select public.join_queue($1, $2, 'Ali', $3, $4, 0)`,
-        [shop.slug, crypto.randomUUID(), metresNorthOf(0), SHOP_LNG],
+        `select public.join_queue($1, $2, 'Ali')`,
+        [shop.slug, crypto.randomUUID()],
       );
       await blocker.query("commit");
 

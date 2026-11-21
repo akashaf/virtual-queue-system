@@ -4,12 +4,11 @@ import * as Sentry from "@sentry/nextjs";
  * Everything this app sends to Sentry goes through here, on both the client and
  * the server (third-party.md §5).
  *
- * What a Customer gives the Shop is their name and where they stood when they
- * joined. Neither is the Operator's business when debugging, so both are filtered
- * out of every event and breadcrumb by key, wherever they turn up — the column
- * names and the function arguments alike.
+ * What a Customer gives the Shop is their name. It is not the Operator's
+ * business when debugging, so it is filtered out of every event and breadcrumb
+ * by key, wherever it turns up — the column name and the function argument alike.
  */
-const PII_KEYS = new Set(["customer_name", "p_name", "lat", "lng", "p_lat", "p_lng"]);
+const PII_KEYS = new Set(["customer_name", "p_name"]);
 
 const FILTERED = "[Filtered]";
 
@@ -75,7 +74,7 @@ export function reportUnexpected(context: string, error: unknown): void {
  * Sends a fresh error carrying only the message and the code, never the original.
  *
  * A Supabase error's `details` and `hint` are Postgres's, and for a constraint
- * violation `details` is the whole failing row — name and coordinates included,
+ * violation `details` is the whole failing row — the Customer's name included,
  * as text no key-based scrubber can see into.
  */
 function capture(
@@ -97,20 +96,4 @@ function capture(
     ...hint,
     extra: { code: summary.code },
   });
-}
-
-const GEOLOCATION_TIMEOUT = 3;
-
-/**
- * Leaves a trail when the browser could not find the Customer in time.
- *
- * A timeout is weather, not a bug — a phone indoors often takes longer than we
- * wait — so it is only a breadcrumb, there to explain whatever error follows it.
- * A refused permission is the Customer's choice and is not recorded at all.
- */
-export function recordLocationFailure(error: unknown): void {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (code !== GEOLOCATION_TIMEOUT) return;
-
-  Sentry.addBreadcrumb({ category: "geolocation", message: "timeout", level: "warning" });
 }

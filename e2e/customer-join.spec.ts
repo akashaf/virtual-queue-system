@@ -3,20 +3,16 @@ import {
   expect,
   seedShop,
   seedTicket,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   submitJoin,
   test,
 } from "./helpers";
 
-// Standing at the shop's front door, which is what the Join Radius asks for.
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
-test("a Customer at the shop joins and sees their number and position", async ({
+test("a Customer joins and sees their number and position", async ({
   page,
 }) => {
   const { shop } = await seedShop();
@@ -152,33 +148,18 @@ test("a Customer who has not typed a name is asked for one", async ({ page }) =>
   await expect(page.getByText("#001")).toHaveCount(0);
 });
 
-test.describe("away from the shop", () => {
-  test.use({ geolocation: { latitude: SHOP_LAT + 0.05, longitude: SHOP_LNG } });
-
-  test("a Customer far from the shop is refused and can try again", async ({ page }) => {
-    const { shop } = await seedShop();
-
-    await submitJoin(page, shop.slug, "Ali");
-
-    await expect(page.getByText("You need to be at the shop to join")).toBeVisible();
-
-    await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("button", { name: "Join queue" })).toBeVisible();
-  });
-});
-
 test.describe("with location refused", () => {
+  // Joining needs no location (ADR 0007). Nothing is granted, so a page that
+  // still asked would be refused and could not join.
   test.use({ permissions: [] });
 
-  test("a Customer who blocks location is told how to allow it", async ({ page }) => {
+  test("a Customer who blocks location joins all the same", async ({ page }) => {
     const { shop } = await seedShop();
 
     await submitJoin(page, shop.slug, "Ali");
 
-    await expect(
-      page.getByText("We need your location to let you join"),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText("#001")).toBeVisible();
+    await expect(page.getByText("You're next")).toBeVisible();
   });
 });
 

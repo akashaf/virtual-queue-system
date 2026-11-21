@@ -30,13 +30,15 @@ describe("create_shop", () => {
       slug: "kedai-ali",
       name: "Kedai Gunting Rambut",
       owner_user_id: owner.id,
-      join_radius_m: 150,
       heads_up_threshold: 3,
       max_queue_size: 30,
       is_active: true,
       joining_state: "open",
     });
     expect(shop.current_queue_day_id).toEqual(expect.any(String));
+    // Joining needs no location (ADR 0007), so a Shop has none.
+    expect(shop).not.toHaveProperty("lat");
+    expect(shop).not.toHaveProperty("lng");
 
     const { rows } = await db.query(
       "select shop_id, closed_at, next_number from public.queue_days where id = $1",
@@ -47,15 +49,13 @@ describe("create_shop", () => {
     ]);
   });
 
-  test("applies the Operator's overrides for radius, threshold and queue size", async () => {
+  test("applies the Operator's overrides for threshold and queue size", async () => {
     const { shop } = await createShop({
-      p_join_radius_m: 40,
       p_heads_up_threshold: 1,
       p_max_queue_size: 12,
     });
 
     expect(shop).toMatchObject({
-      join_radius_m: 40,
       heads_up_threshold: 1,
       max_queue_size: 12,
     });
@@ -68,8 +68,6 @@ describe("create_shop", () => {
       p_slug: uniqueSlug(),
       p_name: "Second Shop",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
     });
 
     expect(error?.code).toBe("23505");
@@ -84,8 +82,6 @@ describe("create_shop", () => {
       p_slug: slug,
       p_name: "Copycat",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
     });
 
     expect(error?.code).toBe("23505");
@@ -101,8 +97,6 @@ describe("create_shop", () => {
       p_slug: slug,
       p_name: "Bad Shop",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
       p_heads_up_threshold: 0,
     });
 
@@ -128,8 +122,6 @@ describe("shops constraints", () => {
       p_slug: slug,
       p_name: "Shop",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
     });
 
     expect(error?.code).toBe("23514");
@@ -152,8 +144,6 @@ describe("shops constraints", () => {
       p_slug: uniqueSlug(),
       p_name: "Shop",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
       p_heads_up_threshold: 0,
     });
 
@@ -254,8 +244,6 @@ describe("row level security", () => {
       p_slug: uniqueSlug(),
       p_name: "Shop",
       p_owner_user_id: owner.id,
-      p_lat: 3.1,
-      p_lng: 101.6,
     });
 
     expect(error).not.toBeNull();

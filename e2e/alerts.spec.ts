@@ -4,15 +4,12 @@ import {
   join,
   seedShop,
   seedTicket,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   test,
 } from "./helpers";
 
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
 // Counts every sound the page starts. Headless Chromium has nothing to play it

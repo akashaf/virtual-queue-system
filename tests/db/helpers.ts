@@ -2,10 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { inject } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
-import { metresNorthOf, SHOP_LAT, SHOP_LNG } from "../shop-location";
 import { deleteTestData } from "../test-data";
-
-export { metresNorthOf, SHOP_LAT, SHOP_LNG };
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 
@@ -60,15 +57,12 @@ export async function signInAs(email: string, password: string) {
 /** A client carrying an Owner's JWT, as `signInAs` returns it. */
 export type OwnerClient = Awaited<ReturnType<typeof signInAs>>;
 
-/** Puts a Customer in a Shop's Queue from a fresh device, standing at the door. */
+/** Puts a Customer in a Shop's Queue from a fresh device. */
 export async function joinQueue(slug: string, name = "Ali") {
   const { data, error } = await serviceClient().rpc("join_queue", {
     p_slug: slug,
     p_device_id: crypto.randomUUID(),
     p_name: name,
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   return (data as unknown as { result: { ticket: { id: string } } }).result.ticket;
@@ -139,8 +133,6 @@ export async function createShop(
     p_slug: uniqueSlug(),
     p_name: "Kedai Gunting Rambut",
     p_owner_user_id: owner.id,
-    p_lat: SHOP_LAT,
-    p_lng: SHOP_LNG,
     ...overrides,
   });
   if (error) throw error;

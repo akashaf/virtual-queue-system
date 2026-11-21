@@ -3,10 +3,8 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   signInAs,
 } from "./helpers";
 
@@ -34,9 +32,6 @@ async function join(slug: string, deviceId = crypto.randomUUID()) {
     p_slug: slug,
     p_device_id: deviceId,
     p_name: "Ali",
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   const envelope = data as unknown as Envelope & {
@@ -241,9 +236,6 @@ describe("Heads-up before the Queue Day's first Call next", () => {
     expect(await headsUpSentAt(carried.id)).toBeNull();
     expect(await headsUpSentAt(behind.id)).toBeNull();
   });
-
-  // No rejoin_queue case: Rejoin needs a No-show in the current Queue Day, and
-  // a No-show needs a Call next, which has started the day by then.
 
   test("the day's first Call next sends every Heads-up the night held back", async () => {
     const { owner, shop, carried } = await closedForTheNight();

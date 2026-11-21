@@ -17,6 +17,7 @@ export function JoinForm({
   nameProblem,
   ready,
   gate,
+  action,
   onSubmit,
 }: {
   dict: Dictionary;
@@ -28,6 +29,9 @@ export function JoinForm({
   ready: boolean;
   /** "pending" until the browser can say whether this is a Home Screen app. */
   gate: InstallGate | "pending";
+  /** The join, as a form action: `useActionState`'s dispatcher. */
+  action: (formData: FormData) => void;
+  /** Runs first, and may prevent the submit (a bad name never reaches `action`). */
   onSubmit: (event: React.FormEvent) => void;
 }) {
   return (
@@ -44,7 +48,7 @@ export function JoinForm({
       ) : (
         <Card>
           <CardContent>
-            <form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <form action={action} onSubmit={onSubmit} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="customer-name">{dict.nameLabel}</Label>
                 <Input
@@ -74,9 +78,6 @@ export function JoinForm({
               <p id="customer-name-privacy" className="text-sm text-muted-foreground">
                 {dict.privacyNotice}
               </p>
-
-              {/* So the browser's location prompt is not a surprise (frontend.md §3.2). */}
-              <p className="text-sm text-muted-foreground">{dict.locationNotice}</p>
 
               <Button type="submit" size="lg" className="h-12 text-base" disabled={!ready}>
                 {dict.joinButton}

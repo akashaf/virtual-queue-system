@@ -4,10 +4,8 @@ import {
   anonClient,
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   signInAs,
 } from "./helpers";
 
@@ -27,9 +25,6 @@ async function join(slug: string, deviceId = crypto.randomUUID(), name = "Ali") 
     p_slug: slug,
     p_device_id: deviceId,
     p_name: name,
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
   const { ticket } = (data as unknown as { result: { ticket: { id: string } } }).result;

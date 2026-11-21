@@ -6,7 +6,6 @@ import {
   chooseTicketLastCall,
   createTicket,
   leaveTicket,
-  rejoinTicket,
   type TicketOutcome,
 } from "@/lib/customer/queue";
 import { dispatched, type Mutated } from "@/lib/push";
@@ -20,12 +19,6 @@ import { DEVICE_COOKIE, deviceCookieOptions, isDeviceId } from "@/lib/device-coo
 import { isUuid } from "@/lib/uuid";
 import { isLang, LANG_COOKIE, LANG_COOKIE_MAX_AGE } from "@/lib/i18n";
 
-export interface Coords {
-  lat: number;
-  lng: number;
-  accuracyM: number;
-}
-
 export type JoinResult =
   | { status: "joined"; view: CustomerView }
   | { status: "rejected"; reason: CustomerError | "failed" }
@@ -33,31 +26,22 @@ export type JoinResult =
 
 /**
  * Creates the Customer's Ticket, minting the device cookie if this browser has
- * never joined anything before.
+ * never joined anything before. Called by the join form's action
+ * (`useActionState` in the customer page), which adds the slug.
  *
- * Arguments arrive from a browser and are checked as such: the name is measured
- * the way the column is, and the coordinates have to be real numbers on the
- * globe before they reach a `double precision` parameter.
+ * The name arrives from a browser and is checked as such: measured the way the
+ * column is, whatever the page already checked.
  */
 export async function joinQueue(
   slug: string,
-  name: string,
-  coords: Coords,
+  formData: FormData,
 ): Promise<JoinResult> {
+  const name = formData.get("name");
   const checked = checkCustomerName(typeof name === "string" ? name : "");
   if (!checked.ok) return { status: "invalid_name", problem: checked.problem };
 
-  if (!isCoords(coords)) return { status: "rejected", reason: "failed" };
-
   const outcome = dispatched(
-    await createTicket({
-      slug,
-      deviceId: await requireDeviceId(),
-      name: checked.name,
-      lat: coords.lat,
-      lng: coords.lng,
-      accuracyM: coords.accuracyM,
-    }),
+    await createTicket({ slug, deviceId: await requireDeviceId(), name: checked.name }),
   );
 
   return outcome.ok
@@ -99,44 +83,19 @@ async function requireDeviceId(): Promise<string> {
   return deviceId;
 }
 
-/**
- * Takes `unknown`, not `Coords`: the typed signature above describes what the
- * page sends, but a Server Action is a public endpoint and anything at all can
- * arrive at it.
- */
-function isCoords(value: unknown): value is Coords {
-  if (typeof value !== "object" || value === null) return false;
-  const { lat, lng, accuracyM } = value as Partial<Coords>;
-
-  return (
-    typeof lat === "number" &&
-    Number.isFinite(lat) &&
-    Math.abs(lat) <= 90 &&
-    typeof lng === "number" &&
-    Number.isFinite(lng) &&
-    Math.abs(lng) <= 180 &&
-    typeof accuracyM === "number" &&
-    Number.isFinite(accuracyM)
-  );
-}
-
 export type TicketActionResult =
   | { status: "done"; view: CustomerView }
   | { status: "rejected"; reason: CustomerError | "failed" };
 
 /**
- * The Customer gives up their place, or takes a new one after missing their turn.
+ * The Customer gives up their place, from the Queue or from the chair.
  *
- * Both prove themselves with the device cookie this server already holds, never
- * with anything the request says: a Ticket another device holds is not this
- * one's to end, and the function is what decides that.
+ * Proven with the device cookie this server already holds, never with anything
+ * the request says: a Ticket another device holds is not this one's to end,
+ * and the function is what decides that.
  */
 export async function leaveQueue(ticketId: unknown): Promise<TicketActionResult> {
   return deviceAction(ticketId, leaveTicket);
-}
-
-export async function rejoinQueue(ticketId: unknown): Promise<TicketActionResult> {
-  return deviceAction(ticketId, rejoinTicket);
 }
 
 /**

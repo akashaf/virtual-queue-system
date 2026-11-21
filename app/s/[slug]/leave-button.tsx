@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Leaving is confirmed, in the chair as much as in the Queue: a mis-tap costs
- * the Customer their place, and the only way back is the QR code at the shop.
+ * the Customer their place, and joining again starts at the back of the Queue.
  */
 export function LeaveButton({
   dict,

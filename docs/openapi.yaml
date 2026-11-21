@@ -67,8 +67,6 @@ paths:
             example:
               slug: kedai-ali-bangsar
               name: Kedai Gunting Ali
-              lat: 3.1319
-              lng: 101.671
               ownerEmail: ali@example.com
               ownerPassword: paste-the-generated-password
       responses:
@@ -125,9 +123,9 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/UpdateShop" }
             examples:
-              joinRadius:
-                summary: Make the join distance 200 metres
-                value: { joinRadiusM: 200 }
+              queueSize:
+                summary: Allow up to 40 Customers in the Queue
+                value: { maxQueueSize: 40 }
               switchOff:
                 summary: Switch the Shop off
                 value: { isActive: false }
@@ -271,7 +269,7 @@ components:
   schemas:
     CreateShop:
       type: object
-      required: [slug, name, lat, lng, ownerEmail, ownerPassword]
+      required: [slug, name, ownerEmail, ownerPassword]
       additionalProperties: false
       properties:
         slug:
@@ -282,16 +280,6 @@ components:
           type: string
           minLength: 1
           description: Shown to Customers. Can't be blank. Can be changed later
-        lat:
-          type: number
-          minimum: -90
-          maximum: 90
-          description: The Shop's latitude. In Google Maps, press and hold the front door
-        lng:
-          type: number
-          minimum: -180
-          maximum: 180
-          description: The Shop's longitude
         ownerEmail:
           type: string
           format: email
@@ -300,11 +288,6 @@ components:
           type: string
           minLength: 10
           description: Make one with `openssl rand -base64 15`
-        joinRadiusM:
-          type: integer
-          minimum: 1
-          default: 150
-          description: How close, in metres, a Customer must be to join
         headsUpThreshold:
           type: integer
           minimum: 1
@@ -323,9 +306,6 @@ components:
       description: Any of these. The slug and the Owner can't be changed
       properties:
         name: { type: string, minLength: 1 }
-        lat: { type: number, minimum: -90, maximum: 90 }
-        lng: { type: number, minimum: -180, maximum: 180 }
-        joinRadiusM: { type: integer, minimum: 1 }
         headsUpThreshold: { type: integer, minimum: 1 }
         maxQueueSize: { type: integer, minimum: 1 }
         isActive:
@@ -335,16 +315,13 @@ components:
     Shop:
       type: object
       required:
-        [id, slug, name, ownerEmail, lat, lng, joinRadiusM, headsUpThreshold, maxQueueSize,
-         isActive, joiningState, currentQueueDayId, createdAt, servedThisMonth]
+        [id, slug, name, ownerEmail, headsUpThreshold, maxQueueSize, isActive, joiningState,
+         currentQueueDayId, createdAt, servedThisMonth]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
         ownerEmail: { type: string, format: email }
-        lat: { type: number }
-        lng: { type: number }
-        joinRadiusM: { type: integer }
         headsUpThreshold: { type: integer }
         maxQueueSize: { type: integer }
         isActive:

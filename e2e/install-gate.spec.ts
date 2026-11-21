@@ -3,8 +3,6 @@ import {
   backdateCalls,
   expect,
   seedShop,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   submitJoin,
   test,
@@ -24,13 +22,11 @@ const IPHONE_OLD_SAFARI =
 const IPHONE_HOME_SCREEN =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
-// Standing at the shop's front door, which is what the Join Radius asks for.
-const AT_SHOP_FRONT = {
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+const CUSTOMER = {
+  permissions: ["notifications"],
 };
 
-test.use(AT_SHOP_FRONT);
+test.use(CUSTOMER);
 
 test.describe("iPhone Safari", () => {
   test.use({ userAgent: IPHONE_SAFARI });
@@ -86,7 +82,7 @@ test.describe("an iPhone in-app browser", () => {
   }) => {
     const { shop } = await seedShop();
     // A new context inherits this block's user agent, so it needs its own.
-    const desktop = await browser.newContext({ ...AT_SHOP_FRONT, userAgent: DESKTOP_CHROME });
+    const desktop = await browser.newContext({ ...CUSTOMER, userAgent: DESKTOP_CHROME });
     const joined = await desktop.newPage();
     await submitJoin(joined, shop.slug, "Ali");
     await expect(joined.getByText("#001")).toBeVisible();
@@ -127,7 +123,7 @@ test.describe("an iPhone older than iOS 16.4", () => {
 test.describe("the installed Home Screen app", () => {
   // Notifications not granted: headless Chromium then answers "denied", which
   // is where a Customer who declined ends up.
-  test.use({ userAgent: IPHONE_HOME_SCREEN, permissions: ["geolocation"] });
+  test.use({ userAgent: IPHONE_HOME_SCREEN, permissions: [] });
 
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -154,7 +150,7 @@ async function iphoneSafariWith(browser: Browser, from: Page) {
   const context = await browser.newContext({
     userAgent: IPHONE_SAFARI,
     storageState: await from.context().storageState(),
-    ...AT_SHOP_FRONT,
+    ...CUSTOMER,
   });
   return { context, page: await context.newPage() };
 }
@@ -176,7 +172,10 @@ test("a Ticket joined before the gate still shows in iPhone Safari", async ({
   await iphone.context.close();
 });
 
-test("Rejoin from a No-show is not gated in iPhone Safari", async ({ page, browser }) => {
+test("Join again from a No-show is a new join, so iPhone Safari is gated", async ({
+  page,
+  browser,
+}) => {
   const { email, password, shop } = await seedShop();
   await submitJoin(page, shop.slug, "Ali");
   await expect(page.getByText("#001")).toBeVisible();
@@ -195,7 +194,9 @@ test("Rejoin from a No-show is not gated in iPhone Safari", async ({ page, brows
   await iphone.page.goto(`/s/${shop.slug}`);
   await iphone.page.getByRole("button", { name: "Join again" }).click();
 
-  await expect(iphone.page.getByText("#002")).toBeVisible();
+  // An ordinary join form (ADR 0007), so the same gate as any new join.
+  await expect(iphone.page.getByText("Add this page to your Home Screen")).toBeVisible();
+  await expect(iphone.page.getByRole("button", { name: "Join queue" })).toHaveCount(0);
 
   await iphone.context.close();
   await owner.close();

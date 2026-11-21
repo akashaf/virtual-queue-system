@@ -18,8 +18,12 @@ Add to this file when something surprises you; it is cheaper than finding it twi
   check 500ed exactly when it was needed to diagnose a broken deploy. Bearer-authenticated
   routes are now excluded explicitly. Watch this when adding a route.
 - **A Server Action form clicked before hydration submits as a normal POST.** The customer
-  page's Join button stays disabled until hydrated for this reason: a pre-hydration submit
-  would post with no coordinates, and the Join Radius check is the whole point of it.
+  page's Join button stays disabled until hydrated for this reason: its action is a client
+  wrapper around `joinQueue`, and a pre-hydration submit would skip the audio unlock in the
+  tap and the push sheet after it.
+- **An `onSubmit` that calls `preventDefault` stops a form's `action` running.** React checks
+  `defaultPrevented` before dispatching it, which is how the join form refuses a bad name
+  without reaching the server: validate in `onSubmit`, prevent only when it fails.
 - **ESLint here rejects `setState` in an effect body** (`react-hooks/set-state-in-effect`),
   which rules out the usual "reset derived state when a prop changes" effect. `tsc` is happy
   with it, so only `bun run lint` catches it. Use React's adjust-while-rendering pattern
@@ -292,6 +296,10 @@ Add to this file when something surprises you; it is cheaper than finding it twi
   `"type":"console"` lines of `*.trace`. #31 was found by hand-adding `console.log` and
   rerunning twenty times, when the failing run's trace would have shown the `/me` response
   that came back with no Ticket.
+- **The db tests need Node 22 or later.** Under Node 20 every test fails at once with
+  *Node.js detected but native WebSocket not found* from supabase-js's Realtime client, which
+  looks exactly like a red test for the change under way (#43's first "red" was this). `bun`
+  is fine; with plain Node, check `node -v` before trusting a failure.
 - **Vitest only collects `{app,lib}/**/*.test.ts` (unit) and `tests/db/**` (db).** A scratch
   test written anywhere else is not ignored loudly — it simply never runs, and the suite stays
   green while proving nothing. Check the file is under one of those roots before trusting a pass.

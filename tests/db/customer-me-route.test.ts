@@ -3,10 +3,8 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
-  metresNorthOf,
   resetTestData,
   serviceClient,
-  SHOP_LNG,
   uniqueSlug,
 } from "./helpers";
 
@@ -42,9 +40,6 @@ async function join(slug: string, deviceId: string, name = "Ali") {
     p_slug: slug,
     p_device_id: deviceId,
     p_name: name,
-    p_lat: metresNorthOf(0),
-    p_lng: SHOP_LNG,
-    p_accuracy_m: 0,
   });
   if (error) throw new Error(error.message);
 }

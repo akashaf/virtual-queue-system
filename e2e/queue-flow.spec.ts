@@ -3,16 +3,12 @@ import {
   join,
   seedShop,
   seedTicket,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   test,
 } from "./helpers";
 
-// Standing at the shop's front door, which is what the Join Radius asks for.
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
 });
 
 /** A promise settled from outside, for holding a response until the test says so. */
@@ -161,7 +157,7 @@ test("undoing from Just served takes the toast's offer away too", async ({
   await owner.close();
 });
 
-test("a Customer who rejoins after being served cannot be undone over", async ({
+test("a Customer who joins again after being served cannot be undone over", async ({
   page,
   browser,
 }) => {
@@ -184,7 +180,7 @@ test("a Customer who rejoins after being served cannot be undone over", async ({
   await dashboard.getByRole("button", { name: "Undo" }).first().click();
 
   await expect(
-    dashboard.getByText("That customer has already rejoined the queue"),
+    dashboard.getByText("That customer is already back in the queue"),
   ).toBeVisible();
   await expect(dashboard.getByText("Waiting 1 · In chair 0")).toBeVisible();
 

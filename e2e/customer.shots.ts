@@ -5,8 +5,6 @@ import {
   seedShop,
   seedTicket,
   startQueueDay,
-  SHOP_LAT,
-  SHOP_LNG,
   signInAsOwner,
   test,
 } from "./helpers";
@@ -19,8 +17,7 @@ import {
  */
 
 test.use({
-  geolocation: { latitude: SHOP_LAT, longitude: SHOP_LNG },
-  permissions: ["geolocation", "notifications"],
+  permissions: ["notifications"],
   viewport: { width: 360, height: 780 },
 });
 

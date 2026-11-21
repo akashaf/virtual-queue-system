@@ -18,7 +18,7 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). Server contracts are in [back
 - **Data:**
   - Server Components render the first view.
   - Client components refetch from Route Handlers when a Realtime ping arrives, every 30 s, and on `visibilitychange`.
-  - Mutations use Server Actions with `useActionState` for pending and error states. Joining is the exception: the tap has to buy a geolocation fix *before* the action is called (§3.2), so the customer page calls `joinQueue` itself and holds the result in state. Its button stays disabled until the page has hydrated, because a form submitted before then would post with no coordinates at all.
+  - Mutations use Server Actions with `useActionState` for pending and error states, joining included: the join form's action calls `joinQueue(slug, formData)`. Its answer moves the page on (the Ticket, the push sheet, a refusal) inside the action, and the tap unlocks sound first (§3.2), so the Join button stays disabled until the page has hydrated: a form submitted before then would post as a plain form and skip both.
 - **Customer-page languages:** English and Bahasa Malaysia.
   - The language comes from `Accept-Language` and is stored in the `vq_lang` cookie.
   - A small EN | BM toggle overrides it.
@@ -48,21 +48,18 @@ The page is one component that switches on `get_customer_view`. It shows only th
 |---|---|---|---|
 | Shop not found / inactive | 404 or `is_active = false` | "This shop isn't accepting customers right now" | — |
 | In-app browser warning | UA matches Instagram, FB, TikTok, Line, WeChat or WhatsApp webviews | Banner shown above any state: "Open in Chrome/Safari to get alerts". Not over the iPhone install gate's "Open this page in Safari first" card, which says it already | — |
-| Join form | No active Ticket, `joining_state = open` | Shop name, waiting count, name input (1–30 characters), privacy notice, and a line saying the phone will ask for location, checked once and not kept | **Join queue** |
+| Join form | No active Ticket, `joining_state = open` | Shop name, waiting count, name input (1–30 characters), privacy notice | **Join queue** |
 | Last Call, not joined | No Ticket, `last_call` | "Shop is closing soon, not taking new customers" | — |
-| Location denied | Geolocation permission denied | Why the location check exists (nobody can queue from home), then where the setting lives: the phone's Settings app on an iPhone (the path differs between iOS versions and browsers, so it names the steps loosely), the browser's site settings otherwise. The browser remembers a refusal, so trying again without changing it fails at once | **Try again** |
-| Location unavailable | Geolocation timed out or returned no fix | "We couldn't find your location", and to move somewhere with a clearer signal. Kept apart from denied because only a refusal is the customer's to fix | **Try again** |
-| Too far | `too_far` | "You need to be at the shop to join" | **Try again** |
 | Queue full | `queue_full` | "Queue full, please check back soon" | **Try again** |
 | Waiting | `waiting` | Big ticket number, "N ahead of you", Estimated Wait range if available, the note "Customers waiting in person may be served in between", alert status (push on/off) | **Leave queue** (confirmation) |
-| Out of date | `waiting`, and a refetch failed or the browser went offline | Waiting view plus, above the ticket, "Not up to date · As of 3:37 pm. Trying again…" as an inverted ink block (near-black on light, light on dark; not a status colour), with the ticket card dimmed to 60%. Retries every 5 s while the tab is showing and at once when back online; a refetch that hangs for 10 s counts as failed; goes when a refetch or an action succeeds. A Leave or Last Call choice that gets no answer while Waiting goes back to the Ticket and raises the notice: it may still have landed, so the refetch says what happened. Anywhere else (a Join, a Rejoin, a Leave while Called) it shows "Something went wrong. Please try again." with **Try again**, rather than leaving the busy screen up. A press from a page left open across a deploy (the server no longer knows the old build's Server Action) reloads the page instead, at most once a minute, with the busy screen up until it does (`lib/action-failure.ts`); the device cookie keeps the Ticket. The same holds for every Server Action in the app, the board's presses and the forms (EN | BM, sign-in, sign-out) included. The same notice as the Owner's board (§4.2), because the open page is the alert of last resort | **Retry** |
+| Out of date | `waiting`, and a refetch failed or the browser went offline | Waiting view plus, above the ticket, "Not up to date · As of 3:37 pm. Trying again…" as an inverted ink block (near-black on light, light on dark; not a status colour), with the ticket card dimmed to 60%. Retries every 5 s while the tab is showing and at once when back online; a refetch that hangs for 10 s counts as failed; goes when a refetch or an action succeeds. A Leave or Last Call choice that gets no answer while Waiting goes back to the Ticket and raises the notice: it may still have landed, so the refetch says what happened. Anywhere else (a Join, a Leave while Called) it shows "Something went wrong. Please try again." with **Try again**, rather than leaving the busy screen up. A press from a page left open across a deploy (the server no longer knows the old build's Server Action) reloads the page instead, at most once a minute, with the busy screen up until it does (`lib/action-failure.ts`); the device cookie keeps the Ticket. The same holds for every Server Action in the app, the board's presses and the forms (EN | BM, sign-in, sign-out) included. The same notice as the Owner's board (§4.2), because the open page is the alert of last resort | **Retry** |
 | Not calling yet | `waiting`, and `shop.day_started` is false | Waiting view plus a calm line in place of any Heads-up: "You're first in line. We'll alert you when the shop starts calling" at position 0 (the first Call next calls them, so the Called alert keeps that promise), otherwise "The shop hasn't started calling yet. Your place in line is kept", which promises no Heads-up because a carried Ticket told yesterday is not told again. Not shown beside the Last Call question. No wake lock. Covers Carried-over Tickets after Close Shop and anyone who joins before the day's first Call next (#41) | Leave |
 | Heads-up reached | `waiting`, `position ≤ threshold` and `shop.day_started` | Same as Waiting plus a highlighted "Head back to the shop now" | Leave |
 | Last Call prompt | `waiting`, shop `last_call` | Modal-like card: "Shop is closing soon. Move to the next day's queue, or stay today? If you stay, you may not be served." Shows the current choice | **Move to next day** / **Stay today** (can change until close) |
 | Carried-over | `waiting`, `carried_over` | Waiting view plus the badge "Moved from previous day". Close Shop moving the Ticket to the front of the new day is not a Heads-up: the new day has not Started, so the Ticket shows Not calling yet until its first Call next (§3.3) | Leave |
 | Called | `called` | Full-screen high-contrast "It's your turn: #017, go to the counter" | **Leave** |
 | Served | `served` | "Thanks! See you next time" | **Join queue** (back to the join form) |
-| No-show | `no_show` | "You missed your turn" | **Join again** if `can_rejoin` (no location prompt); otherwise "Scan the QR code at the shop to join again" |
+| No-show | `no_show` | "You missed your turn" | **Join again** (back to the join form: a fresh Join, at the back of the Queue) |
 | Left | `left` | "You left the queue" | Back to join form |
 | Removed | `removed` | "Your ticket was removed" (or "Shop closed, sorry, come back tomorrow" after Close Shop) | Back to join form |
 
@@ -77,20 +74,19 @@ Every final state therefore has a way on, Served included — otherwise a Custom
    - **In Safari** (not standalone): show the install steps (Share → Add to Home Screen → open it from there and join) in place of the join form. The name field goes too, because a name typed in Safari would not follow the Customer into the installed app. There is no way to join from Safari.
    - **In an in-app browser** (WhatsApp, Instagram, Facebook and the like): say to open the page in Safari first, then show the same steps.
    - **Standalone (installed)**, iOS older than 16.4, and every non-iOS browser: the normal form.
-   - The gate is for new joins only. A device already holding a Ticket sees that Ticket, and Rejoin is never gated.
+   - The gate is for new joins only. A device already holding a Ticket sees that Ticket. Join again from an ending is a new join, so it meets the gate like any other.
    - Other iPhone browsers (Chrome, Firefox and the like) get the same install steps: since iOS 16.4 they can add to the Home Screen from their own Share button.
    - Each Shop's page links a web app manifest (`/s/{slug}/app.webmanifest`, `display: standalone`, scoped to the Shop and named after it). Before iOS 26, Add to Home Screen without one makes a bookmark that opens in Safari, which the gate would stop again.
    - Detection runs in the browser (`lib/install-gate.ts`). The server renders nothing in place of the form for a phone the gate might stop, so no Join button flashes before the steps.
 1. The customer taps **Join queue**. This tap is the user gesture that everything below needs.
-2. **Unlock audio:** play a silent audio clip, which lets the alert sound play later on iOS.
-3. **Get location:** call `navigator.geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000, maximumAge: 0 })` and show "Checking you're at the shop…".
-4. Call `joinQueue(slug, name, { lat, lng, accuracy })`.
-5. **Ask for notifications** through OneSignal ([ADR 0005](../adr/0005-onesignal-delivers-web-push.md)). The page initialises the OneSignal Web SDK on load, with its own prompts off, so the sheet's button reaches the browser's prompt inside the tap. On success, if `'PushManager' in window` and `NEXT_PUBLIC_ONESIGNAL_APP_ID` is set:
+2. **Unlock audio:** play a silent audio clip, which lets the alert sound play later on iOS. This happens in the form's submit handler, before the action, while it is still the tap.
+3. The form's action calls `joinQueue` and shows "Joining the queue…" while it is pending. No location is asked for ([ADR 0007](../adr/0007-joining-needs-no-location.md)).
+4. **Ask for notifications** through OneSignal ([ADR 0005](../adr/0005-onesignal-delivers-web-push.md)). The page initialises the OneSignal Web SDK on load, with its own prompts off, so the sheet's button reaches the browser's prompt inside the tap. On success, if `'PushManager' in window` and `NEXT_PUBLIC_ONESIGNAL_APP_ID` is set:
    - Show a short explanation sheet ("Turn on alerts" / "No thanks, sound only", both 44 px), then `OneSignal.Notifications.requestPermission()`.
-   - If granted: `OneSignal.login(ticketId)` (the Ticket id is the External ID, never the device id), `OneSignal.User.setLanguage(lang)`, and opt the push subscription in. A reload or a Rejoin logs in again silently, which moves the subscription to the Ticket the Customer holds now.
+   - If granted: `OneSignal.login(ticketId)` (the Ticket id is the External ID, never the device id), `OneSignal.User.setLanguage(lang)`, and opt the push subscription in. A reload or a later join logs in again silently, which moves the subscription to the Ticket the Customer holds now.
    - If denied or unsupported (for example iOS Safari that isn't installed to the Home Screen): show a persistent banner "Keep this page open, we'll alert you with sound" and **do not re-prompt**. The banner also tells the Customer that alerts play at the media volume, not the ringer, so turn it up.
    - If the Customer only said no to our sheet (or dismissed the browser's prompt), the browser would still ask, so the banner carries a **Turn on alerts** button. Tapping it is the Customer asking, not a re-prompt; a grant there forgets the remembered decline.
-6. Switch to the Waiting state.
+5. Switch to the Waiting state.
 
 ### 3.3 Alerts on the open page
 The page compares the previous view with the new one after each refetch, in `lib/alerts.ts`, which is pure; `lib/alert-effects.ts` makes the noise. A Heads-up fires only on a change the page *saw happen*, never on a state it merely found: a Customer who has just joined is looking at it, which is the same reason the database stamps a Ticket that joins inside the threshold without alerting it (backend.md §4). Called is the exception: a page that loads already Called rings too. iPhone Safari discards background tabs and this page is its only alert, so a Customer coming back to a reloaded page must not find it silent; the page cannot tell that from a fresh visit, and one chime too many is the cheaper mistake.
@@ -103,7 +99,7 @@ The page compares the previous view with the new one after each refetch, in `lib
   - Plays a louder chime every 5 s until the customer taps "Stop the alert", which only shows while it rings. It only silences this page: the Owner is not told, so it is not worded as a promise to come
   - Vibrates `[500,200,500]` with each chime
   - Flashes the title "🔔 Your turn!" until acknowledged
-- **Sounds** are synthesised in the browser as WAV clips and played through one `<audio>` element, rather than shipped as files. `<audio>`, not Web Audio, because iOS mutes Web Audio on the silent switch. iOS only plays from an element that has played inside a tap: the Join (and Rejoin) tap plays a silent clip on it, and so does the first tap anywhere on the page, so a Customer who reloads while waiting is not left silent.
+- **Sounds** are synthesised in the browser as WAV clips and played through one `<audio>` element, rather than shipped as files. `<audio>`, not Web Audio, because iOS mutes Web Audio on the silent switch. iOS only plays from an element that has played inside a tap: the Join tap plays a silent clip on it, and so does the first tap anywhere on the page, so a Customer who reloads while waiting is not left silent.
 - **Screen Wake Lock:** request `navigator.wakeLock` while the Ticket is Called, or Waiting in a Queue Day that has Started — Called too, or the screen could go dark while the chime rings; not Waiting before then, or a page left open after Close Shop keeps the screen on all night — and re-acquire it on `visibilitychange`. Treat it as a best-effort extra, not a guarantee. The first-tap audio unlock stays armed for any active Ticket, so a page reloaded overnight still chimes when the day Starts.
 - **Push over an open page:** a push that arrives while the page is focused is still shown as a notification, so the Customer is alerted twice. Safari revokes a push subscription after three pushes that show nothing, so the service worker must never skip one.
 
@@ -133,7 +129,7 @@ Layout, from top to bottom:
    - **Done**, the wide filled button
    - **No-show:** a narrow outline button a full gap from Done, because it is final and Done is not. Disabled until 5 minutes after the call, with a countdown shown
    - **Remove** in an overflow menu, with confirmation
-4. **Waiting list**, headed "Waiting N": ordered rows showing number, name, time joined, and badges for "Next" on the first row (the one Call next takes), "Moved from previous day", "Rejoined" and "Chose: next day / stay" during Last Call. **Remove** is in an overflow menu with confirmation.
+4. **Waiting list**, headed "Waiting N": ordered rows showing number, name, time joined, and badges for "Next" on the first row (the one Call next takes), "Moved from previous day" and "Chose: next day / stay" during Last Call. **Remove** is in an overflow menu with confirmation.
 5. **Undo toast:** after Done, a Sonner toast, shown at the bottom just above Call next so it never covers the header's menu, "#017 marked done · Undo" stays for the remaining undo window (2 min) with a visible countdown. Recently Served Tickets still in the window are also listed in a collapsed "Just served" section with Undo, so the undo survives a page reload.
 6. **Footer actions:**
    - **Last Call** (confirmation: "Stop new customers joining and ask waiting customers to choose?"). While Last Call is active this becomes **Reopen joining** and **Close Shop**.
@@ -195,11 +191,11 @@ netlify.toml
 
 ## 7. Testing
 - **Playwright end-to-end (Chromium):**
-  - Setup: seed a Shop with the Operator API against local Supabase, and grant geolocation and notification permissions in the browser context.
+  - Setup: seed a Shop with the Operator API against local Supabase, and grant notification permission in the browser context. Location is never granted: joining must not need it.
   - Main flow: customer joins, then the Owner (second browser context) sees the Ticket and presses Call next, then the customer page shows Called, then the Owner presses Done, then the customer page shows Served.
 - **Unit (Vitest):** state derivation from view diffs in `lib/alerts.ts` (when to chime and flash), and i18n key completeness between `en` and `ms`.
 - **Manual checklist before a pilot:**
   - iPhone Safari (no push, sound after the join tap, wake lock)
   - Android Chrome with the screen locked (push arrives)
-  - Location denied
+  - Location denied for the site: joining still works
   - Two Owner phones pressing Call next together

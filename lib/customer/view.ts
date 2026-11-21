@@ -53,8 +53,6 @@ export interface CustomerView {
      * from the shop closing for the day.
      */
     removedReason: RemovedReason | null;
-    /** Whether this Ticket is a No-show the Customer may still come back from. */
-    canRejoin: boolean;
   } | null;
   /**
    * The Estimated Wait range, held only by a Waiting Ticket once the Shop has
@@ -85,7 +83,6 @@ interface CustomerViewJson {
     last_call_choice: LastCallChoice | null;
     carried_over: boolean;
     removed_reason: RemovedReason | null;
-    can_rejoin: boolean;
   } | null;
   estimate: {
     min_minutes: number;
@@ -115,7 +112,6 @@ export function toCustomerView(json: unknown): CustomerView {
       lastCallChoice: ticket.last_call_choice,
       carriedOver: ticket.carried_over,
       removedReason: ticket.removed_reason,
-      canRejoin: ticket.can_rejoin,
     },
     estimate: estimate && {
       minMinutes: estimate.min_minutes,
@@ -129,18 +125,16 @@ export function toCustomerView(json: unknown): CustomerView {
  * Anything else is a bug rather than a Customer's situation, and is reported as
  * such.
  *
- * One list for all three of Join, Leave and Rejoin: they overlap heavily —
- * a Shop switched off or closing to new Customers refuses both ways in — and the
- * page needs one sentence for each token however it got there.
+ * One list for Join, Leave and the Last Call choice: they overlap heavily — a
+ * Shop switched off refuses them all — and the page needs one sentence for each
+ * token however it got there.
  */
 export const CUSTOMER_ERRORS = [
   "shop_inactive",
   "last_call",
   "not_last_call",
   "already_in_queue",
-  "too_far",
   "queue_full",
-  "not_rejoinable",
   "ticket_not_found",
 ] as const;
 

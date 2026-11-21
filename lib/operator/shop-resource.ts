@@ -9,9 +9,6 @@ export interface ShopResource {
   slug: string;
   name: string;
   ownerEmail: string;
-  lat: number;
-  lng: number;
-  joinRadiusM: number;
   headsUpThreshold: number;
   maxQueueSize: number;
   isActive: boolean;
@@ -40,9 +37,6 @@ export function toShopResource(
     slug: shop.slug,
     name: shop.name,
     ownerEmail,
-    lat: shop.lat,
-    lng: shop.lng,
-    joinRadiusM: shop.join_radius_m,
     headsUpThreshold: shop.heads_up_threshold,
     maxQueueSize: shop.max_queue_size,
     isActive: shop.is_active,
