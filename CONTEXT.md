@@ -56,14 +56,14 @@ _Avoid_: Entry, booking, reservation, appointment, transaction
 **Call next**:
 The Owner action that moves the first Waiting Ticket to Called. Separate from marking a Ticket Served, so several Tickets may be Called at once (one per free chair).
 
-**Rejoin**:
-A new Ticket created from a No-show Ticket's page, placed at the back of the Queue. Skips the Join Radius check.
-
 ### Joining and alerts
 
-**Join Radius**:
-The distance from a Shop within which a Customer's device must be to create a Ticket. Checked only at the moment of joining.
-_Avoid_: Geofence, location lock
+**Joining**:
+Whether a Shop's Queue accepts new Tickets right now: **Open**, **Last Call**, or **Closed**. A Customer may join from anywhere while it is Open; where they are is never checked.
+
+**Join Ban**:
+A 30-day period in which one device may not create Tickets at one Shop, starting from that device's third No-show at that Shop within 30 days. Counting starts afresh when it ends. Other Shops are unaffected.
+_Avoid_: Block, blacklist, suspension
 
 **Heads-up**:
 The one-time alert sent the first time a Waiting Ticket has the Shop's Heads-up Threshold (default 3) or fewer Waiting Tickets ahead of it, once its Queue Day has Started. Before then nobody is told to head back, however near the front: a Ticket inside the threshold is told at the day's first Call next. Distinct from the alert sent on being Called.
@@ -79,14 +79,21 @@ The span between two Close Shop actions. Ticket numbers restart at each new Queu
 _Avoid_: Session, shift, business day
 
 **Started**:
-A Queue Day has Started once it has had its first Call next. Close Shop opens the next Queue Day at once, with Joining open and the Carried-over Tickets at its front, so a day can wait all night before it Starts. No Heads-up goes out before it does.
+A Queue Day has Started once it has had its first Call next. Close Shop opens the next Queue Day at once, with Joining Closed and the Carried-over Tickets at its front, so a day can wait all night before it Starts. No Heads-up goes out before it does.
 _Avoid_: Opened, begun (the day exists, and takes joins, before it Starts)
 
+**Open Shop**:
+The Owner action that sets Joining to Open. Needed after every Close Shop, so a Queue takes new Tickets only on a day its Owner has opened it. Call next works before it, for the Carried-over Tickets.
+_Avoid_: Start (that is Started, the first Call next)
+
 **Last Call**:
-The Owner action that stops new Tickets from joining and tells every Waiting Customer the shop is closing soon.
+The Owner action that stops new Tickets from joining and tells every Waiting Customer the shop is closing soon. Only possible while Joining is Open.
 
 **Close Shop**:
-The Owner action that ends the current Queue Day. Unresolved Waiting Tickets become Removed.
+The Owner action that ends the current Queue Day. Unresolved Waiting Tickets become Removed. The next Queue Day begins with Joining Closed.
+
+**Midnight close**:
+At 00:00 Malaysia time, any Shop whose Joining is still Open becomes Closed, so a Shop whose Owner forgot Close Shop takes no joins overnight. No Ticket is touched and the Queue Day does not end.
 
 **Carried-over Ticket**:
 A Waiting Ticket whose Customer chose, after Last Call, to move to the next Queue Day. It goes to the front of that day in original order, may carry over only once, and is Removed after 3 days.
