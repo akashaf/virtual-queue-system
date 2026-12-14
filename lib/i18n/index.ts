@@ -45,8 +45,8 @@ export function resolveLang(
 
 /**
  * Fills `{name}` placeholders in a translation. Deliberately the whole of our
- * i18n machinery: the Customer page has one plural to make and no dates to
- * format, so a library would be more to keep in step than the dictionaries are.
+ * i18n machinery: the Customer page has one plural to make and one date to
+ * format (`formatMalaysiaDate`), so a library would be more to keep in step than the dictionaries are.
  */
 export function format(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (placeholder, key: string) =>

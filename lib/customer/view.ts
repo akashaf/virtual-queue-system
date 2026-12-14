@@ -62,6 +62,10 @@ export interface CustomerView {
     minMinutes: number;
     maxMinutes: number;
   } | null;
+  /** This device's Join Ban at the Shop, while one is running. */
+  joinBan: { endsAt: string } | null;
+  /** Whether this device's next No-show here would start a Join Ban, so the page can warn. */
+  nextNoShowBans: boolean;
 }
 
 /** The JSON `get_customer_view` and `join_queue` return, in the database's own names. */
@@ -88,11 +92,13 @@ interface CustomerViewJson {
     min_minutes: number;
     max_minutes: number;
   } | null;
+  join_ban: { ends_at: string } | null;
+  next_no_show_bans: boolean;
 }
 
 /** Turns one of those payloads into the camelCase shape the app and its pages use. */
 export function toCustomerView(json: unknown): CustomerView {
-  const { shop, ticket, estimate } = json as CustomerViewJson;
+  const { shop, ticket, estimate, join_ban, next_no_show_bans } = json as CustomerViewJson;
 
   return {
     shop: {
@@ -117,6 +123,8 @@ export function toCustomerView(json: unknown): CustomerView {
       minMinutes: estimate.min_minutes,
       maxMinutes: estimate.max_minutes,
     },
+    joinBan: join_ban && { endsAt: join_ban.ends_at },
+    nextNoShowBans: next_no_show_bans,
   };
 }
 
@@ -128,6 +136,9 @@ export function toCustomerView(json: unknown): CustomerView {
  * One list for Join, Leave and the Last Call choice: they overlap heavily — a
  * Shop switched off refuses them all — and the page needs one sentence for each
  * token however it got there.
+ *
+ * `join_banned` is not among them: only a Join raises it, and it carries the
+ * date the ban ends (`createTicket`).
  */
 export const CUSTOMER_ERRORS = [
   "shop_inactive",

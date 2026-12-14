@@ -1,3 +1,5 @@
+import type { Lang } from "@/lib/i18n";
+
 /**
  * Every time the Owner sees is Malaysia time, whatever their device says, so two
  * phones in the shop can never disagree about when a Customer joined
@@ -56,4 +58,21 @@ const calendarDay = new Intl.DateTimeFormat("en-MY", {
 /** A Malaysian calendar date from the database (`YYYY-MM-DD`), e.g. `Thu, 17 Sept`. */
 export function formatMalaysiaDay(day: string): string {
   return calendarDay.format(new Date(`${day}T00:00:00Z`));
+}
+
+const dateIn = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    timeZone: MALAYSIA_TIME_ZONE,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+const longDate: Record<Lang, Intl.DateTimeFormat> = {
+  en: dateIn("en-MY"),
+  ms: dateIn("ms-MY"),
+};
+
+/** The Malaysian date of a timestamp in the Customer's language, e.g. `13 January 2027`. */
+export function formatMalaysiaDate(timestamp: string, lang: Lang): string {
+  return longDate[lang].format(new Date(timestamp));
 }

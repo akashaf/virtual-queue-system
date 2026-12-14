@@ -1,5 +1,6 @@
 import { type Page } from "@playwright/test";
 import {
+  callAndGiveUp,
   expect,
   join,
   seedShop,
@@ -43,6 +44,32 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(`/s/${shop.slug}`);
       await expect(page.getByText("isn't taking new joins right now")).toBeVisible();
       await shot(page, "joining-closed");
+    });
+
+    test("second No-show, then a Join Ban", async ({ page, browser }) => {
+      const { email, password, shop } = await seedShop();
+      const owner = await browser.newContext();
+      const dashboard = await owner.newPage();
+      await signInAsOwner(dashboard, email, password);
+
+      for (const turn of [1, 2, 3]) {
+        if (turn === 1) await page.goto(`/s/${shop.slug}`);
+        else await page.getByRole("button", { name: "Join again" }).click();
+        await page.getByLabel("Your name").fill("Ali");
+        await page.getByRole("button", { name: "Join queue" }).click();
+        await expect(page.getByText(`#00${turn}`)).toBeVisible();
+        await callAndGiveUp(dashboard, shop.id);
+        await expect(page.getByText("You missed your turn")).toBeVisible();
+        if (turn === 2) {
+          await expect(page.getByText("Miss one more turn here")).toBeVisible();
+          await shot(page, "no-show-warning");
+        }
+      }
+      await owner.close();
+
+      await page.getByRole("button", { name: "Join again" }).click();
+      await expect(page.getByText("You've missed 3 turns here recently.")).toBeVisible();
+      await shot(page, "join-ban");
     });
 
     test("owner board, joining closed", async ({ page }) => {

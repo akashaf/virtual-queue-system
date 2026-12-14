@@ -171,7 +171,8 @@ Owner: Call next ─────────────────────
      (can Undo for 2 min)   (after 5 min)
           ▼                      ▼                      ▼                      ▼
        Served                 No-show                Removed                 Left
-    (charged RM0.25)     (Customer can join again)
+    (charged RM0.25)     (Customer can join again,
+                          unless it was the 3rd: see Join Ban)
 ```
 
 The Owner can **Remove**, and the Customer can **Leave**, at any time, not only after being called.
@@ -191,10 +192,25 @@ The Owner can **Remove**, and the Customer can **Leave**, at any time, not only 
      *Stop the alert*
 4. Can tap **Leave** at any time.
 5. If they miss their turn (No-show), they can tap **Join again** and join like anyone else, at
-   the back of the Queue.
+   the back of the Queue. After the second one the page warns them that one more starts a
+   **Join Ban** (below).
 
 **iPhone users:** alerts only arrive while the page is open, unless they add the page to their
 Home Screen. The page explains this to them.
+
+### Join Ban: when a Customer keeps missing their turn
+
+A phone that gets **3 No-shows at one Shop within 30 days** cannot join that Shop's Queue for the
+next **30 days**. The page tells the Customer the date they can join again. Then the count starts
+from zero.
+
+- Only **No-show** counts. Leaving, being removed and being Served never do.
+- It applies to that one Shop. The Customer can still join any other Shop.
+- **It cannot be lifted**, by the Owner or by you. The Owner can still serve the Customer in person,
+  outside the Queue. So the Owner should press **No-show** only when the Customer really did not
+  come: it cannot be undone.
+- It follows the phone's browser, not the person. Someone who clears their browser data, or uses
+  another phone, can join again. We accept that.
 
 ### What the Owner does each morning
 
@@ -405,7 +421,7 @@ this by hand.
 
 | When | What happens |
 |---|---|
-| Every night at midnight (Malaysia time) | 1. Joining closes at every Shop that is still open, until its Owner presses **Open Shop**. Nobody in the Queue is affected. A Shop in **Last Call** stays in Last Call <br>2. Customers who moved to the next day but are still waiting after 3 days are removed. Anyone this moves up may be sent "almost your turn", but only if the Owner forgot **Close Shop** and the day is still running. After a **Close Shop** the alert waits for the first **Call next** <br>3. Customer names and device IDs are erased from Tickets older than 30 days, to protect their privacy (PDPA). The counts used for billing are kept |
+| Every night at midnight (Malaysia time) | 1. Joining closes at every Shop that is still open, until its Owner presses **Open Shop**. Nobody in the Queue is affected. A Shop in **Last Call** stays in Last Call <br>2. Customers who moved to the next day but are still waiting after 3 days are removed. Anyone this moves up may be sent "almost your turn", but only if the Owner forgot **Close Shop** and the day is still running. After a **Close Shop** the alert waits for the first **Call next** <br>3. Customer names and device IDs are erased from Tickets older than 30 days, to protect their privacy (PDPA). The counts used for billing are kept. Join Bans that have ended are deleted too |
 | Whenever an error happens on the live site | It is recorded in Sentry, which can email you about it |
 
 If the nightly job didn't run, you can start it yourself: open Netlify → *Functions* →

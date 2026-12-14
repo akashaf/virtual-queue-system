@@ -80,6 +80,7 @@ All timestamps are `timestamptz`, stored in UTC. Business-date logic uses `Asia/
 | heads_up_sent_at | timestamptz null | |
 | joined_at | timestamptz not null default now() | |
 | called_at, served_at, finished_at | timestamptz null | `finished_at` = when the status became final |
+| counts_toward_join_ban | boolean not null default false | Set to true by `mark_no_show`. A No-show from before Join Bans existed (#45) keeps the default and counts toward nothing |
 
 Indexes and constraints:
 - `shops.name` must not be blank
@@ -89,6 +90,7 @@ Indexes and constraints:
 - Partial index `(queue_day_id, number) WHERE status = 'waiting'` serves both numbers a Customer sees: their position and the waiting count
 - `(shop_id, served_at) WHERE status = 'served'` for billing queries
 - `(queue_day_id, device_id, joined_at desc)` finds the Ticket a device last took in a Queue Day, which is what `get_customer_view` answers with
+- `(shop_id, device_id, finished_at) WHERE counts_toward_join_ban` counts a device's No-shows at a Shop, which every customer view does
 - `tickets.customer_name` is null or 1-30 characters; `tickets.number` is at least 1
 
 ### `push_sends`
@@ -103,6 +105,16 @@ Indexes and constraints:
 
 One row per alert the dispatcher tried to send (#29). Push subscriptions themselves live in OneSignal, under the Ticket id as External ID ([ADR 0005](../adr/0005-onesignal-delivers-web-push.md)), not in our database. An ended Ticket is simply never alerted again. Its OneSignal user is deleted 30 days after it finishes, with the rest of its personal data (§9).
 
+### `join_bans`
+| column | type | notes |
+|---|---|---|
+| shop_id | uuid → shops on delete cascade | |
+| device_id | uuid not null | From the `vq_device` cookie, and nothing else: clearing site data gets round a ban, which is accepted ([ADR 0007](../adr/0007-joining-needs-no-location.md)) |
+| starts_at | timestamptz not null | When the third No-show was marked |
+| ends_at | timestamptz not null | 30 days later |
+
+Primary key `(shop_id, device_id, starts_at)`: a ban that has ended stays until the nightly job deletes it (§9), and the device could earn its next one before then. No Data API role can touch the table, `service_role` included; only the functions below read and write it. A ban cannot be lifted in the MVP.
+
 ### Row Level Security
 - Enable RLS on every table.
 - **Anonymous role:** no table access and no function execute grants. Customer operations go through Next.js using the service-role client, after the server has read the device cookie.
@@ -112,7 +124,7 @@ One row per alert the dispatcher tried to send (#29). Push subscriptions themsel
 
 | From | Action | Actor | To | Guard |
 |---|---|---|---|---|
-| — | Join | Customer | waiting | Shop active, `joining_state = open`, queue size < max, no active Ticket on this device. No location check ([ADR 0007](../adr/0007-joining-needs-no-location.md)); a No-show who comes back joins the same way, at the back |
+| — | Join | Customer | waiting | Shop active, `joining_state = open`, no running Join Ban for this device at the Shop, queue size < max, no active Ticket on this device. No location check ([ADR 0007](../adr/0007-joining-needs-no-location.md)); a No-show who comes back joins the same way, at the back |
 | waiting | Call next | Owner | called | Lowest `number` among Waiting in the current Queue Day |
 | called | Done | Owner | served | — |
 | served | Undo | Owner | called | `now() - served_at ≤ 2 min`, and the device holds no newer active Ticket |
@@ -124,6 +136,7 @@ One row per alert the dispatcher tried to send (#29). Push subscriptions themsel
 | waiting | daily cron | system | removed (`carry_over_expired`) | `carried_over_at < now() - 3 days` |
 
 Rules:
+- **Join Ban** (#45): a device's third No-show at one Shop within 30 days starts a ban there of 30 days, from the moment that No-show is marked. Only No-shows count, by `finished_at`; Served, Left and Removed never do, and other Shops are unaffected. The window and the ban are the same length, so when a ban ends the No-shows that earned it have left the window and counting starts afresh. No-show is final (Undo takes only a Served Ticket), so nothing ever reverts a ban.
 - **Position** = the number of Waiting Tickets in the same Queue Day with a lower `number`. Called Tickets are not ahead of anyone.
 - **Heads-up:** after any mutation, every Waiting Ticket with `position ≤ heads_up_threshold` and `heads_up_sent_at IS NULL` gets `heads_up_sent_at = now()` — once the Queue Day has Started, meaning a Ticket in it has a `called_at` (`queue_day_started(queue_day_id)`). Before that nothing is stamped, whatever the mutation (#41).
   - Tickets included in the function's return value are sent a push.
@@ -156,6 +169,8 @@ Some helpers are never called from outside the database, and are revoked from ev
 - `lock_ticket_shop(ticket_id)` — the Shop a Ticket belongs to, locked, or a null row. The first line for the Customer mutations that name a Ticket rather than a Shop. It answers with a null row rather than raising, so each caller can use its own word for a Ticket it cannot act on.
 - `owner_ticket(shop, ticket_id, statuses[])` — one of the caller's Tickets in one of the expected statuses, or `ticket_not_found`. Takes an array because Remove accepts a Ticket from the Queue and from the chair alike.
 - `add_ticket(shop, name, device_id)` — the insert behind a Join: check the Queue's size (`queue_full`), take the next number, stamp `heads_up_sent_at` on a Ticket that arrives already inside the threshold of a Started Queue Day, insert. The Shop must already be locked, which is what makes the size check safe against a simultaneous join.
+- `join_ban_window()` — the 30 days a No-show counts for and a Join Ban lasts, one value on purpose (§4). `join_ban_threshold()` — the 3 No-shows that start one.
+- `counting_no_shows(shop_id, device_id)`, `join_ban_ends_at(shop_id, device_id)` — how many of the device's No-shows count toward a ban now, and when its running ban ends (null without one).
 - `no_show_window()`, `ticket_ref_json(ticket)` — the 5 minutes, and the `{ id, number }` an Owner's screen gets back from an ending.
 - `called_ticket_json(ticket)`, `served_ticket_json(ticket)` — one Ticket as the Owner's screen shows it, shared by the mutations and `get_owner_queue` so a press and the refetch after it cannot disagree.
 - `undo_window()` — the 2 minutes, in one place, so `undo_served` and `get_owner_queue` cannot drift apart.
@@ -168,8 +183,9 @@ Some helpers are never called from outside the database, and are revoked from ev
 
 ### Customer functions (execute granted to `service_role` only)
 - `join_queue(slug, device_id, name)` → `{ result: <the customer view below>, alerts }`. A join moves nobody up, so its alerts are only ever Heads-ups an earlier change left owed — never the joining Ticket
-  - No location is asked for or checked ([ADR 0007](../adr/0007-joining-needs-no-location.md)). The Queue limits abuse with one active Ticket per device and No-show (and the Join Ban, #45).
-  - Checked in this order: `shop_inactive`, `shop_closed` (Joining is Closed), `last_call`, `already_in_queue`, `queue_full`.
+  - No location is asked for or checked ([ADR 0007](../adr/0007-joining-needs-no-location.md)). The Queue limits abuse with one active Ticket per device, No-show and the Join Ban.
+  - Checked in this order: `shop_inactive`, `shop_closed` (Joining is Closed), `last_call`, `join_banned`, `already_in_queue`, `queue_full`.
+  - `join_banned` (#45) carries the ban's `ends_at`, an ISO timestamp, as the error's `detail`, so the page can say when to come back.
   - A slug no Shop has raises `shop_inactive` too. A printed QR code outlives the Shop it was printed for, and a Customer holding an old one needs the same answer either way.
   - A Ticket that joins already inside the Heads-up Threshold of a Started Queue Day gets `heads_up_sent_at = now()` and no alert, per §4 (before the day has Started it is left unstamped, and the first Call next tells it): the Customer is looking at the page that is about to tell them how many are ahead, and marking it is what stops the next mutation alerting them for nothing. The threshold is measured against the Queue only, so Called Tickets do not push a new joiner out of it.
   - A null or blank name is refused as a `23514`, the same as one over 30 characters. The column itself allows null, because erasure leaves one behind.
@@ -180,7 +196,7 @@ Some helpers are never called from outside the database, and are revoked from ev
   - Only allowed while `joining_state = last_call` and the Ticket is Waiting.
   - Can be changed until Close Shop.
   - Errors: `not_last_call` outside Last Call — the Owner reopened or closed just as the Customer tapped — and `ticket_not_found`, which covers another device's Ticket and one no longer Waiting alike.
-- `get_customer_view(slug, device_id)` → `{ shop: { id, name, is_active, joining_state, waiting_count, heads_up_threshold, day_started }, ticket: { id, number, status, position, last_call_choice, carried_over, removed_reason } | null, estimate: { min_minutes, max_minutes } | null }`
+- `get_customer_view(slug, device_id)` → `{ shop: { id, name, is_active, joining_state, waiting_count, heads_up_threshold, day_started }, ticket: { id, number, status, position, last_call_choice, carried_over, removed_reason } | null, estimate: { min_minutes, max_minutes } | null, join_ban: { ends_at } | null, next_no_show_bans }`
   - Never returns other customers' names, and never the rest of the Queue.
   - `waiting_count` belongs to the Shop rather than to the Ticket, because the join form shows it before there is a Ticket to hang it on.
   - `heads_up_threshold` is what the page shows "Head back to the shop now" against, and what it watches a Ticket cross to decide when to chime (frontend.md §3.3). A Shop setting, so it tells the browser nothing about anyone else.
@@ -192,13 +208,14 @@ Some helpers are never called from outside the database, and are revoked from ev
   - One exception to that scope: when the current day holds nothing for the device, a Ticket that Close Shop removed is looked for in a day closed within the last 6 hours. Close Shop moves the whole day into the past at once, so without this the one ending a Customer is owed *tonight* — "shop closed, come back tomorrow" — would vanish with it. Time-boxed because a Customer who does come back tomorrow must meet the join form, not last night's goodbye. `removed_reason` is what lets the page tell that goodbye apart from the Owner's Remove.
   - Returns SQL `null` for a slug no Shop has, so the page can show a missing Shop and a Deactivated Shop the same way.
   - `estimate` (#12) is the Estimated Wait range below, and is null until the Shop has Served enough today — and for any Ticket not Waiting: a Called Ticket is in a chair, so the wait it estimates is over.
+  - `join_ban` is the device's running Join Ban at this Shop, and `next_no_show_bans` whether it has no ban and exactly two of its No-shows count, so that one more would start one. Both follow the device rather than the Ticket: the ban is still there on a later Queue Day, when `ticket` is null.
   - Delivered so far (#12): everything above.
 
 ### Owner functions (execute granted to `authenticated`, check that `auth.uid()` owns the Shop)
 - `call_next()`: error `queue_empty`. Moves the lowest-numbered Waiting Ticket in the current Queue Day to Called. Separate from marking one Served, so several may be Called at once. Its alerts are a `called` alert for that Ticket, then the Heads-ups the Tickets behind are now owed
   - `undo_served` sends no second `called` alert: the Customer was told once, and is in the chair
 - `mark_served(ticket_id)`, `undo_served(ticket_id)` (errors `undo_expired`, `back_in_queue`), `mark_no_show(ticket_id)` (error `too_early`), `remove_ticket(ticket_id)`
-  - `mark_no_show` waits the full five minutes from `called_at`; the Customer may be walking over, and a No-show is final. It frees the device, so the Customer can join again, at the back
+  - `mark_no_show` waits the full five minutes from `called_at`; the Customer may be walking over, and a No-show is final. It frees the device, so the Customer can join again, at the back, unless this was the third within 30 days: then it writes the Join Ban, under the same Shop lock (§4)
   - `remove_ticket` takes a Ticket from the Queue or the chair alike, with `removed_reason = owner`
   - `back_in_queue`: Done frees the device, so the Customer may already hold a new Ticket. Putting the old one back would give them two active Tickets, which the one-active-Ticket-per-device index refuses — and a raw `23505` is no way to tell an Owner that the person in front of them is queueing again
 - Every owner function raises `shop_inactive` when the caller runs no active Shop, because each one starts by locking their Shop
@@ -254,7 +271,7 @@ Some helpers are never called from outside the database, and are revoked from ev
 - `expire_carried_over()` → `{ result: { expired }, alerts }`
   - Removes Waiting Tickets with `carried_over_at < now() - 3 days` as `carry_over_expired`. A Called one is left in the chair.
   - Locks each affected Shop in id order, then returns the Heads-ups the Tickets behind are now owed. None for a Deactivated Shop, which cannot call anyone, nor for one whose current Queue Day has not Started.
-- `erase_expired_personal_data()` → `{ erased_tickets, erased_ticket_ids, deleted_push_sends }`. Sets `customer_name` and `device_id` to null where `finished_at < now() - 30 days`, and deletes `push_sends` rows older than 30 days
+- `erase_expired_personal_data()` → `{ erased_tickets, erased_ticket_ids, deleted_push_sends, deleted_join_bans }`. Sets `customer_name` and `device_id` to null where `finished_at < now() - 30 days`, and deletes `push_sends` rows older than 30 days and `join_bans` rows past their `ends_at`
   - The cron route then deletes each erased Ticket's user in OneSignal (`DELETE /apps/{app_id}/users/by/external_id/{ticketId}`), which takes the phone's subscription with it. 404 is the usual answer, for a Customer who never allowed alerts; other failures go to Sentry and are not retried
   - Never deletes a Ticket: Served ones are billed, and the rest are counted in the Owner's history.
   - Updates only Tickets that still hold a name or device, so a second run counts and touches nothing. Partial index `tickets_awaiting_erasure` keeps the nightly search for names and devices to exactly those.
@@ -367,7 +384,7 @@ It throws on a missing `URL` or `CRON_SECRET` and on a failed call, so a broken 
 - Then runs `expire_carried_over`, dispatches the resulting alerts, then runs `erase_expired_personal_data`.
 - Must be idempotent, because a manual "Run now" from the Netlify UI or a retry may call it twice. A run during the day is not harmless, though: the midnight close also closes the Shops open for business, and their Owners have to press Open Shop again.
 - Sends the alerts inline rather than in `after()`, because nobody is waiting on this response except the scheduled function.
-- Answers `200 { joiningClosed, expired, alerts, erasedTickets, deletedPushSends, deletedOneSignalUsers }`: counts only, never names. `joiningClosed` is how many Shops the midnight close closed. Anything unexpected is reported to Sentry and answered `500 { error: "internal_error" }`. A missing `CRON_SECRET` crashes through, as a missing Operator key does.
+- Answers `200 { joiningClosed, expired, alerts, erasedTickets, deletedPushSends, deletedJoinBans, deletedOneSignalUsers }`: counts only, never names. `joiningClosed` is how many Shops the midnight close closed. Anything unexpected is reported to Sentry and answered `500 { error: "internal_error" }`. A missing `CRON_SECRET` crashes through, as a missing Operator key does.
 - The bearer check, the 401, and the reported 500 all come from `bearerRoute` in `lib/bearer.ts`, which the Operator API uses too.
 - Delivered so far (#15): all of it.
 
@@ -397,6 +414,7 @@ It throws on a missing `URL` or `CRON_SECRET` and on a failed call, so a broken 
   - Close Shop carry-over renumbering and removal
   - A carried-over Ticket can't carry twice; 3-day expiry
   - A No-show joins again from the same device, at the back
+  - Join Ban: three No-shows within 30 days and not spread over more; Served, Left, Removed and No-shows from before #45 not counting; ending after 30 days with the count afresh; one Shop and one device only; its place in the order of refusals; the nightly job deleting the ones that ended
   - Undo within and after 2 minutes; No-show before and after 5 minutes
   - Close Shop ending the caller's old Sign-ins on every device, leaving young ones and other Owners' alone, and ending none when refused
   - Sign out other devices ending the Owner's other Sign-ins, keeping the calling device's and other Owners', and failing for a device already signed out

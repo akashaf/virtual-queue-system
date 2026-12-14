@@ -63,6 +63,8 @@ describe("GET /api/s/[slug]/me", () => {
       },
       ticket: null,
       estimate: null,
+      joinBan: null,
+      nextNoShowBans: false,
     });
   });
 

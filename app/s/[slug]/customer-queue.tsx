@@ -12,6 +12,7 @@ import {
 import { format, type Dictionary, type Lang } from "@/lib/i18n";
 import { REFETCH_TIMEOUT_MS, useCatchUp, useOutOfDate } from "@/lib/out-of-date";
 import { useQueueChanged } from "@/lib/queue-changed";
+import { formatMalaysiaDate } from "@/lib/time";
 import { createViewOrder } from "@/lib/view-order";
 import {
   acknowledgeCalled,
@@ -78,7 +79,7 @@ export function CustomerQueue({
   /** When the server read `initialView`, which may be well before this page woke up. */
   readAt: string;
   dict: Dictionary;
-  /** OneSignal is told it, so a closed page is still alerted in this language. */
+  /** For dates, and for OneSignal, so a closed page is still alerted in this language. */
   lang: Lang;
   /** The request's, so the server can tell which phones the gate might stop. */
   userAgent: string | null;
@@ -208,6 +209,15 @@ export function CustomerQueue({
         push.offerPush();
       } else if (result.status === "invalid_name") {
         setNameProblem(result.problem);
+      } else if (result.reason === "join_banned") {
+        // The ban's own screen, rather than a refusal with a Try again that cannot help.
+        // The answer is only the ban, so it goes onto whatever view is showing now, and
+        // outranks a refetch sent before it.
+        order.claim();
+        setPage((current) => ({
+          ...current,
+          view: { ...current.view, joinBan: { endsAt: result.banEndsAt } },
+        }));
       } else {
         setStage({ kind: "rejected", reason: result.reason });
       }
@@ -296,6 +306,7 @@ export function CustomerQueue({
     return withWarning(
       <Ended
         ticket={ended}
+        nextNoShowBans={view.nextNoShowBans}
         dict={dict}
         onDismiss={() => rememberDismissed(storageKey, ended.id)}
       />
@@ -361,6 +372,19 @@ export function CustomerQueue({
       <Announcement
         shopName={view.shop.name}
         message={joiningClosedMessage(view.shop.name, dict)}
+      />
+    );
+  }
+
+  // Last, in the order `join_queue` refuses, and before the iPhone install gate:
+  // there is nothing to install for until the ban ends.
+  if (view.joinBan) {
+    return withWarning(
+      <Announcement
+        shopName={view.shop.name}
+        message={format(dict.joinBanned, {
+          date: formatMalaysiaDate(view.joinBan.endsAt, lang),
+        })}
       />
     );
   }

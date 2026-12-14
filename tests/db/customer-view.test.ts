@@ -84,6 +84,8 @@ describe("get_customer_view", () => {
       ticket: null,
       // Estimated Wait waits for 5 Served Tickets, and this Queue has none.
       estimate: null,
+      join_ban: null,
+      next_no_show_bans: false,
     });
   });
 
@@ -138,6 +140,8 @@ describe("get_customer_view", () => {
         removed_reason: null,
       },
       estimate: null,
+      join_ban: null,
+      next_no_show_bans: false,
     });
   });
 

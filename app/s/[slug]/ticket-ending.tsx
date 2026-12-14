@@ -15,10 +15,13 @@ import type { Dictionary } from "@/lib/i18n";
  */
 export function Ended({
   ticket,
+  nextNoShowBans,
   dict,
   onDismiss,
 }: {
   ticket: NonNullable<CustomerView["ticket"]>;
+  /** Whether missing one more turn would start a Join Ban: the No-show ending warns of it. */
+  nextNoShowBans: boolean;
   dict: Dictionary;
   onDismiss: () => void;
 }) {
@@ -38,6 +41,7 @@ export function Ended({
       return (
         <Ending
           title={dict.noShowTitle}
+          detail={nextNoShowBans ? dict.noShowBanWarning : undefined}
           action={dict.joinAgain}
           onAction={onDismiss}
         />

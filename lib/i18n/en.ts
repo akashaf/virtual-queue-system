@@ -37,6 +37,7 @@ export const en = {
   lastCallClosed: "Shop is closing soon, not taking new customers",
   alreadyInQueue: "You're already in this queue on this phone",
   joinFailed: "Something went wrong. Please try again.",
+  joinBanned: "You've missed 3 turns here recently. You can join again on {date}.",
 
   // Waiting
   yourNumber: "Your number",
@@ -102,6 +103,8 @@ export const en = {
 
   // How else a Ticket can end
   noShowTitle: "You missed your turn",
+  noShowBanWarning:
+    "Miss one more turn here in the next 30 days and you won't be able to join for 30 days.",
   joinAgain: "Join again",
   leftTitle: "You left the queue",
   removedTitle: "Your ticket was removed",

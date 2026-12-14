@@ -154,6 +154,20 @@ export async function backdateCalls(shopId: string, minutes: number) {
 }
 
 /**
+ * Calls the front of the Queue and gives up on the Customer, winding the clock
+ * past the five minutes rather than waiting them out. The wait for "In chair 1"
+ * matters: backdating before the call has landed would find nothing to move.
+ */
+export async function callAndGiveUp(dashboard: Page, shopId: string) {
+  await dashboard.getByRole("button", { name: "Call next" }).click();
+  await expect(dashboard.getByText("Waiting 0 · In chair 1")).toBeVisible();
+
+  await backdateCalls(shopId, 6);
+  await dashboard.goto("/dashboard");
+  await dashboard.getByRole("button", { name: /^No-show for #\d{3}$/ }).click();
+}
+
+/**
  * Reads a Shop's joining state straight from the database. The dashboard shows
  * a press optimistically, so a test that must not outrun the server — opening
  * another page that depends on Last Call being on — polls this instead.
@@ -184,6 +198,25 @@ export async function setJoiningState(
 export async function deactivateShop(id: string) {
   const { error } = await admin.from("shops").update({ is_active: false }).eq("id", id);
   if (error) throw error;
+}
+
+/**
+ * Gives a device a Join Ban at a Shop, with `daysLeft` still to run, without its
+ * three No-shows. The table is closed to the Data API, so this goes straight to
+ * Postgres.
+ */
+export async function seedJoinBan(shopId: string, deviceId: string, daysLeft: number) {
+  const db = new Client({ connectionString: dbUrl });
+  await db.connect();
+  try {
+    await db.query(
+      `insert into public.join_bans (shop_id, device_id, starts_at, ends_at)
+       values ($1, $2, now() + make_interval(days => $3 - 30), now() + make_interval(days => $3))`,
+      [shopId, deviceId, daysLeft],
+    );
+  } finally {
+    await db.end();
+  }
 }
 
 /**

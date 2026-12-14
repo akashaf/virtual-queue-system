@@ -16,6 +16,8 @@ export interface DailyJobReport {
   alerts: number;
   erasedTickets: number;
   deletedPushSends: number;
+  /** Join Bans that had ended. */
+  deletedJoinBans: number;
   deletedOneSignalUsers: number;
 }
 
@@ -23,7 +25,7 @@ export interface DailyJobReport {
  * The daily job (backend.md §9), in the order the spec gives: the midnight
  * close, for every Shop still open, then expire stale Carried-over Tickets,
  * push the Heads-ups that moved the Queue up, then erase personal data past its
- * 30 days, here and in OneSignal.
+ * 30 days, here and in OneSignal, along with the Join Bans that have ended.
  *
  * The alerts are sent inline rather than in `after()`: nobody is waiting on
  * this response but the scheduled function, and the job is not done until the
@@ -63,6 +65,7 @@ export async function runDailyJob(
     erased_tickets: number;
     erased_ticket_ids: string[];
     deleted_push_sends: number;
+    deleted_join_bans: number;
   };
 
   const deletedOneSignalUsers = await forgetTicketsInOneSignal(
@@ -76,6 +79,7 @@ export async function runDailyJob(
     alerts: alerts.length,
     erasedTickets: erased.erased_tickets,
     deletedPushSends: erased.deleted_push_sends,
+    deletedJoinBans: erased.deleted_join_bans,
     deletedOneSignalUsers,
   };
 }

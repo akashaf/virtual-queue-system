@@ -32,6 +32,8 @@ describe("toCustomerView", () => {
           removed_reason: null,
         },
         estimate: { min_minutes: 15, max_minutes: 25 },
+        join_ban: { ends_at: "2027-01-13T07:05:00+00:00" },
+        next_no_show_bans: true,
       }),
     ).toEqual({
       shop: {
@@ -53,6 +55,8 @@ describe("toCustomerView", () => {
         removedReason: null,
       },
       estimate: { minMinutes: 15, maxMinutes: 25 },
+      joinBan: { endsAt: "2027-01-13T07:05:00+00:00" },
+      nextNoShowBans: true,
     });
   });
 
@@ -76,6 +80,8 @@ describe("toCustomerView", () => {
         removed_reason: "close_shop",
       },
       estimate: null,
+      join_ban: null,
+      next_no_show_bans: false,
     });
 
     expect(view.ticket?.removedReason).toBe("close_shop");
@@ -93,10 +99,14 @@ describe("toCustomerView", () => {
       },
       ticket: null,
       estimate: null,
+      join_ban: null,
+      next_no_show_bans: false,
     });
 
     expect(view.ticket).toBeNull();
     expect(view.estimate).toBeNull();
+    expect(view.joinBan).toBeNull();
+    expect(view.nextNoShowBans).toBe(false);
     expect(view.shop).toEqual({
       id: "s-1",
       name: "Kedai Ali",

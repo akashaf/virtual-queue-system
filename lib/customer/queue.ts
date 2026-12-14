@@ -39,6 +39,7 @@ export interface CreateTicketRequest {
 
 export type CreateTicketOutcome =
   | { ok: true; view: CustomerView }
+  | { ok: false; reason: "join_banned"; banEndsAt: string }
   | { ok: false; reason: CustomerError | "failed" };
 
 /**
@@ -55,6 +56,14 @@ export async function createTicket(
     p_device_id: request.deviceId,
     p_name: request.name,
   });
+
+  if (error?.message === "join_banned") {
+    // The one refusal with something to add: when the Join Ban ends.
+    return {
+      outcome: { ok: false, reason: "join_banned", banEndsAt: error.details },
+      alerts: [],
+    };
+  }
 
   if (error) {
     return {

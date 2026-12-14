@@ -21,6 +21,8 @@ const PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFEREN
  * stacks, so a table missing here, or granted more or less than listed, fails.
  */
 const EXPECTED: Record<string, Record<string, string[]>> = {
+  // Touched only inside the security definer functions.
+  join_bans: { anon: [], authenticated: [], service_role: [] },
   push_sends: { anon: [], authenticated: [], service_role: PRIVILEGES },
   queue_days: { anon: [], authenticated: ["SELECT"], service_role: PRIVILEGES },
   shops: { anon: [], authenticated: ["SELECT"], service_role: PRIVILEGES },

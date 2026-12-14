@@ -21,6 +21,7 @@ import { isLang, LANG_COOKIE, LANG_COOKIE_MAX_AGE } from "@/lib/i18n";
 
 export type JoinResult =
   | { status: "joined"; view: CustomerView }
+  | { status: "rejected"; reason: "join_banned"; banEndsAt: string }
   | { status: "rejected"; reason: CustomerError | "failed" }
   | { status: "invalid_name"; problem: NameProblem };
 
@@ -44,8 +45,9 @@ export async function joinQueue(
     await createTicket({ slug, deviceId: await requireDeviceId(), name: checked.name }),
   );
 
-  return outcome.ok
-    ? { status: "joined", view: outcome.view }
+  if (outcome.ok) return { status: "joined", view: outcome.view };
+  return outcome.reason === "join_banned"
+    ? { status: "rejected", reason: outcome.reason, banEndsAt: outcome.banEndsAt }
     : { status: "rejected", reason: outcome.reason };
 }
 

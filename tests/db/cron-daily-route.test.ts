@@ -125,6 +125,7 @@ describe("POST /api/cron/daily", () => {
       alerts: 1,
       erasedTickets: 1,
       deletedPushSends: 0,
+      deletedJoinBans: 0,
       deletedOneSignalUsers: 0,
     });
     // The erased Ticket's user is deleted in OneSignal too, by its Ticket id.
@@ -145,6 +146,7 @@ describe("POST /api/cron/daily", () => {
       alerts: 0,
       erasedTickets: 0,
       deletedPushSends: 0,
+      deletedJoinBans: 0,
       deletedOneSignalUsers: 0,
     });
   });

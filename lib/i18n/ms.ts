@@ -39,6 +39,8 @@ export const ms: Dictionary = {
   lastCallClosed: "Kedai akan tutup sebentar lagi, tidak menerima pelanggan baharu",
   alreadyInQueue: "Anda sudah berada dalam giliran ini pada telefon ini",
   joinFailed: "Ada masalah. Sila cuba lagi.",
+  joinBanned:
+    "Anda telah terlepas 3 giliran di sini baru-baru ini. Anda boleh menyertai semula pada {date}.",
 
   // Menunggu
   yourNumber: "Nombor anda",
@@ -106,6 +108,8 @@ export const ms: Dictionary = {
 
   // Cara lain giliran boleh berakhir
   noShowTitle: "Anda terlepas giliran anda",
+  noShowBanWarning:
+    "Jika anda terlepas satu lagi giliran di sini dalam 30 hari akan datang, anda tidak boleh menyertai giliran selama 30 hari.",
   joinAgain: "Sertai semula",
   leftTitle: "Anda telah keluar dari giliran",
   removedTitle: "Tiket anda telah dibuang",

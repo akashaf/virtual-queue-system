@@ -247,7 +247,12 @@ describe("erase_expired_personal_data", () => {
 
     const again = await erasePersonalData();
 
-    expect(again).toEqual({ erased_tickets: 0, erased_ticket_ids: [], deleted_push_sends: 0 });
+    expect(again).toEqual({
+      erased_tickets: 0,
+      erased_ticket_ids: [],
+      deleted_push_sends: 0,
+      deleted_join_bans: 0,
+    });
     expect(await ticketRow(ticket.id)).toMatchObject({
       status: "served",
       customer_name: null,

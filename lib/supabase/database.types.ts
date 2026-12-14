@@ -34,6 +34,35 @@ export type Database = {
   }
   public: {
     Tables: {
+      join_bans: {
+        Row: {
+          device_id: string
+          ends_at: string
+          shop_id: string
+          starts_at: string
+        }
+        Insert: {
+          device_id: string
+          ends_at: string
+          shop_id: string
+          starts_at: string
+        }
+        Update: {
+          device_id?: string
+          ends_at?: string
+          shop_id?: string
+          starts_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "join_bans_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_sends: {
         Row: {
           created_at: string
@@ -155,6 +184,7 @@ export type Database = {
         Row: {
           called_at: string | null
           carried_over_at: string | null
+          counts_toward_join_ban: boolean
           customer_name: string | null
           device_id: string | null
           finished_at: string | null
@@ -174,6 +204,7 @@ export type Database = {
         Insert: {
           called_at?: string | null
           carried_over_at?: string | null
+          counts_toward_join_ban?: boolean
           customer_name?: string | null
           device_id?: string | null
           finished_at?: string | null
@@ -193,6 +224,7 @@ export type Database = {
         Update: {
           called_at?: string | null
           carried_over_at?: string | null
+          counts_toward_join_ban?: boolean
           customer_name?: string | null
           device_id?: string | null
           finished_at?: string | null
@@ -240,6 +272,7 @@ export type Database = {
         Returns: {
           called_at: string | null
           carried_over_at: string | null
+          counts_toward_join_ban: boolean
           customer_name: string | null
           device_id: string | null
           finished_at: string | null
@@ -289,6 +322,10 @@ export type Database = {
         Returns: Json
       }
       close_shop: { Args: { p_sign_in_max_days: number }; Returns: Json }
+      counting_no_shows: {
+        Args: { p_device_id: string; p_shop_id: string }
+        Returns: number
+      }
       create_shop: {
         Args: {
           p_heads_up_threshold?: number
@@ -339,6 +376,12 @@ export type Database = {
       }
       get_owner_history: { Args: { p_days?: number }; Returns: Json }
       get_owner_queue: { Args: never; Returns: Json }
+      join_ban_ends_at: {
+        Args: { p_device_id: string; p_shop_id: string }
+        Returns: string
+      }
+      join_ban_threshold: { Args: never; Returns: number }
+      join_ban_window: { Args: never; Returns: string }
       join_queue: {
         Args: { p_device_id: string; p_name: string; p_slug: string }
         Returns: Json
@@ -420,6 +463,7 @@ export type Database = {
         Returns: {
           called_at: string | null
           carried_over_at: string | null
+          counts_toward_join_ban: boolean
           customer_name: string | null
           device_id: string | null
           finished_at: string | null

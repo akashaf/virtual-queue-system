@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   formatCountdown,
+  formatMalaysiaDate,
   formatMalaysiaDay,
   formatMalaysiaTime,
   formatMinutesAgo,
@@ -73,5 +74,16 @@ describe("formatMalaysiaDay", () => {
   test("keeps the date the database gave, whatever the machine's time zone", () => {
     // A date read as local midnight would slip to the day before west of UTC.
     expect(formatMalaysiaDay("2026-09-01")).toBe("Tue, 1 Sept");
+  });
+});
+
+describe("formatMalaysiaDate", () => {
+  test("gives the Malaysian date of an instant that is still yesterday in UTC", () => {
+    expect(formatMalaysiaDate("2027-01-12T16:00:00Z", "en")).toBe("13 January 2027");
+    expect(formatMalaysiaDate("2027-01-12T15:59:00Z", "en")).toBe("12 January 2027");
+  });
+
+  test("names the month in Bahasa Malaysia", () => {
+    expect(formatMalaysiaDate("2027-01-12T16:00:00Z", "ms")).toBe("13 Januari 2027");
   });
 });

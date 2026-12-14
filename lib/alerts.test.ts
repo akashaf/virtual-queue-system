@@ -42,6 +42,8 @@ function view(
       ...ticket,
     },
     estimate: null,
+    joinBan: null,
+    nextNoShowBans: false,
   };
 }
 

@@ -54,7 +54,7 @@ export function Blocked({
   );
 }
 
-/** The notice shown in place of the join form while Joining is Closed or on Last Call. */
+/** The notice shown in place of the join form: Joining Closed, Last Call or a Join Ban. */
 export function Announcement({ shopName, message }: { shopName: string; message: string }) {
   return (
     <div className="my-auto flex flex-col gap-4">
