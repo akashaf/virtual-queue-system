@@ -65,6 +65,9 @@ test("the Owner opens the Shop, and the Customer waiting at the door can join", 
 test("a Customer keeps their Ticket while joining is closed, and can Leave", async ({ page }) => {
   const { shop } = await seedShop();
   await join(page, shop.slug, "Ali");
+  // The device cookie comes with the join's answer, which join() does not wait for: a
+  // reload before it would find this browser holding no Ticket.
+  await expect(page.getByText("#001")).toBeVisible();
   await setJoiningState(shop.id, "closed");
 
   await page.goto(`/s/${shop.slug}`);

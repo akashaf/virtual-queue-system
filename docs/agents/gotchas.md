@@ -137,9 +137,10 @@ Add to this file when something surprises you; it is cheaper than finding it twi
   model, which is not always shaped like the thing the dashboard toggles.
 - **A push to `main` does not migrate production.** Netlify deploys the code; nothing applies
   `supabase/migrations/` to the cloud project. #11, #12 and #14 all shipped code to production
-  while its database stayed three migrations behind, and nobody noticed until #13 checked. Before
-  `git push`, run `bunx supabase db push --dry-run` (read-only; the linked CLI needs no password
-  for it). If it lists anything, settle the order with the user: an additive migration goes
+  while its database stayed three migrations behind, and nobody noticed until #13 checked. The
+  pre-push hook now refuses a push to `main` while any is pending or it cannot ask
+  (`scripts/check-migrations.sh`, read-only). Run it yourself before handing over a push. If it
+  lists anything, settle the order with the user: an additive migration goes
   first; one that changes what live code reads or calls (a dropped table, a new return shape, as
   in #29) breaks production whichever lands first, so the two ship back to back. The user runs
   `bunx supabase db push`; a dry run afterwards should say *Remote database is up to date*.
@@ -296,10 +297,9 @@ Add to this file when something surprises you; it is cheaper than finding it twi
   `"type":"console"` lines of `*.trace`. #31 was found by hand-adding `console.log` and
   rerunning twenty times, when the failing run's trace would have shown the `/me` response
   that came back with no Ticket.
-- **The db tests need Node 22 or later.** Under Node 20 every test fails at once with
-  *Node.js detected but native WebSocket not found* from supabase-js's Realtime client, which
-  looks exactly like a red test for the change under way (#43's first "red" was this). `bun`
-  is fine; with plain Node, check `node -v` before trusting a failure.
+- **The db tests need Node 22 or later**, for the native WebSocket supabase-js uses.
+  `tests/db/global-setup.ts` stops an older one with the version to switch to. nvm keeps global
+  commands per version, so `netlify` can vanish after a switch (`ls ~/.nvm/versions/node/*/bin/netlify`).
 - **Vitest only collects `{app,lib}/**/*.test.ts` (unit) and `tests/db/**` (db).** A scratch
   test written anywhere else is not ignored loudly — it simply never runs, and the suite stays
   green while proving nothing. Check the file is under one of those roots before trusting a pass.
@@ -326,7 +326,8 @@ Add to this file when something surprises you; it is cheaper than finding it twi
 ## Shell
 
 - **`git push` runs typecheck, lint and the unit and database tests first** (`.githooks/pre-push`,
-  about 2 minutes), so it needs local Supabase up and a long command timeout. A failure is a
+  about 2 minutes), so it needs local Supabase up and a long command timeout. A push to `main`
+  first checks production has every migration, which needs a linked checkout. A failure is a
   real one: fix it rather than reach for `--no-verify`. The db tests run up to six times slower
   on a busy Mac, which is why their timeout is 20 s rather than Vitest's 5 s (`vitest.config.mts`);
   a db test timing out past that is most likely a hang, not the load. Not always: at a load of

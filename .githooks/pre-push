@@ -12,6 +12,13 @@ if ! bunx supabase status >/dev/null 2>&1; then
   exit 1
 fi
 
+# Only main deploys. Git names each ref being pushed on stdin:
+# <local ref> <local sha> <remote ref> <remote sha>.
+if grep -q ' refs/heads/main '; then
+  echo "pre-push: production migrations"
+  scripts/check-migrations.sh
+fi
+
 # Same threshold as e2e. The db tests' 20 s timeout absorbs most load, but #37 still lost
 # two to a busy Mac that passed alone (docs/agents/gotchas.md, Shell). Advice only, so a
 # failure here never blocks the push.
