@@ -136,7 +136,7 @@ Rules:
 | closed | Open Shop | Owner | open |
 | open | Last Call | Owner | last_call |
 | last_call | Reopen joining | Owner | open |
-| any | Close Shop | Owner | closed, in the next Queue Day |
+| open / last_call | Close Shop | Owner | closed, in the next Queue Day |
 | open | Midnight close | system | closed, in the same Queue Day |
 
 - Only Join depends on it being `open`. Call next, Done, Undo, No-show, Remove and Leave work in every state, so the Owner can serve Carried-over Tickets before opening.
@@ -210,6 +210,7 @@ Some helpers are never called from outside the database, and are revoked from ev
   - Returns a `last_call` alert for every Waiting Ticket.
 - `cancel_last_call()`: sets `joining_state = open` and keeps existing choices. Error `shop_closed` while Joining is Closed, or a phone still showing **Reopen joining** after Close Shop would open the next day without Open Shop
 - `close_shop(sign_in_max_days)`
+  - Error `shop_closed` while Joining is Closed. Two phones may both show Last Call, and a second press would otherwise end the new Queue Day too and Remove its Carried-over Tickets, which have used their one carry.
   - Error `tickets_still_called` if any Ticket is Called; the Owner must resolve those first.
   - `sign_in_max_days` is `OWNER_SIGN_IN_MAX_DAYS`, passed by the Server Action; anything below 1 is a `22023`.
   - Closes the current Queue Day and creates a new one.

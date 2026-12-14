@@ -18,7 +18,8 @@ export const CHAIRS_STILL_BUSY = "Finish or mark no-show for customers in chair 
 export function ownerErrorMessage(reason: OwnerError | "failed" | "unreachable"): string {
   switch (reason) {
     case "shop_closed":
-      return "Open the shop first";
+      // Last Call, Reopen joining or Close Shop from a screen that is behind.
+      return "The shop is already closed. Press Open Shop to take customers";
     case "last_call":
       return "Last Call is on. Press Reopen joining instead";
     case "queue_empty":

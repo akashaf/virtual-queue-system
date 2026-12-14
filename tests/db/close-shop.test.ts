@@ -179,6 +179,28 @@ describe("close_shop", () => {
     expect(row.removed_reason).toBe("close_shop");
   });
 
+  test("a second press from another phone does not end the new day or touch its Carried-over Tickets", async () => {
+    const { owner, shop } = await createShop();
+    const ticket = await join(shop.slug);
+    const counter = await signInAs(owner.email, owner.password);
+    const pocket = await signInAs(owner.email, owner.password);
+    await ageSignIn(pocket, 30);
+    await counter.rpc("start_last_call");
+    await choose(ticket.id, ticket.deviceId, "carry");
+    await counter.rpc("close_shop", { p_sign_in_max_days: 60 });
+    const newDay = await currentDayOf(shop.id);
+    const carried = await ticketRow(ticket.id);
+    expect(carried.status).toBe("waiting");
+
+    // Still showing Last Call, the other phone presses Close Shop too.
+    const { error } = await pocket.rpc("close_shop", { p_sign_in_max_days: 7 });
+
+    expect(error?.message).toBe("shop_closed");
+    expect(await currentDayOf(shop.id)).toBe(newDay);
+    expect(await ticketRow(ticket.id)).toEqual(carried);
+    expect(await stillSignedIn(pocket)).toBe(true);
+  });
+
   test("tells the removed Customer the shop closed, for the evening only", async () => {
     const { owner, shop } = await createShop();
     const ticket = await join(shop.slug);
