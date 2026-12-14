@@ -10,6 +10,10 @@
   # Netlify's functions runtime was Node 22.14.0 when #3 verified the platform.
   # Pin the major so a silent Netlify default bump can't change production under us.
   NODE_VERSION = "22"
+  # Netlify's default Bun (1.3.12) cannot read bun.lock's version 2: it ignored the file and
+  # installed the newest packages instead, until one of them was missing from npm. Keep this
+  # at the version that writes bun.lock.
+  BUN_VERSION = "1.4.3"
 
 [functions]
   # Scheduled functions (e.g. the daily cleanup job) live here.
