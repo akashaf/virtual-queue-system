@@ -16,8 +16,8 @@ import { CHAIRS_STILL_BUSY } from "./messages";
 import { MoveForm, type Move, type OwnerAction } from "./move-form";
 
 /**
- * The biggest thing on the board: the press the Owner makes between every
- * haircut. It names who it will call, because the alert it sends cannot be
+ * The biggest thing on the board, with Open Shop beside it until the day's first
+ * press: what the Owner presses between every haircut. It names who it will call, because the alert it sends cannot be
  * taken back.
  */
 export function CallNextButton({
@@ -41,6 +41,27 @@ export function CallNextButton({
         <span className="max-w-full truncate text-sm leading-tight tabular-nums">
           {next ? formatTicketLabel(next) : "Nobody waiting"}
         </span>
+      </Button>
+    </MoveForm>
+  );
+}
+
+/**
+ * The day's first press. It stands at the top of the board, as large as Call
+ * next: until it is pressed nobody can join, and the Owner may not know why
+ * the Queue stays empty.
+ */
+export function OpenShopButton({ move, open }: { move: Move; open: OwnerAction }) {
+  return (
+    <MoveForm move={move} intent={{ kind: "open_shop" }} action={open}>
+      <Button
+        type="submit"
+        size="lg"
+        className="h-auto min-h-14 w-full flex-col gap-0 py-2"
+        disabled={open.pending}
+      >
+        <span className="text-lg leading-tight font-semibold">Open Shop</span>
+        <span className="text-sm leading-tight">Customers can&apos;t join until you do</span>
       </Button>
     </MoveForm>
   );

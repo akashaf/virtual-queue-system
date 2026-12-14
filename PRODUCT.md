@@ -30,7 +30,7 @@ This is a general virtual queue system. Barbershops in Malaysia are the first ma
 
 - Customers arrive only by the QR poster; the bare domain sends Owners to `/login`.
 - One shop-wide, first-come Queue per Shop; any free chair takes the next Ticket. Barbers and in-person Customers without a Ticket are not modelled.
-- The Queue Day runs from one Close Shop to the next, not by calendar or opening hours. Last Call lets waiting Customers move to the next day.
+- The Queue Day runs from one Close Shop to the next, not by calendar or opening hours. Last Call lets waiting Customers move to the next day. After Close Shop, or at midnight if the Owner forgot it, nobody can join until the Owner presses Open Shop.
 - Alerts are web push via OneSignal plus sound, vibration and title flashing on the open page. Push may be unavailable (in-app browsers, iPhone Safari not added to the Home Screen), so the open page must work as the only alert. WhatsApp, then possibly SMS, is the planned next channel.
 - All times are Malaysia time, 12-hour format. Billing months follow Asia/Kuala_Lumpur.
 - Full behaviour per screen and state: [docs/specs/frontend.md](docs/specs/frontend.md); daily operation: [docs/operator-guide.md](docs/operator-guide.md).

@@ -34,6 +34,8 @@ export const ms: Dictionary = {
 
   // Sebab menyertai tidak berjaya
   queueFull: "Giliran penuh, sila semak semula sebentar lagi",
+  joiningClosed:
+    "{shop} tidak menerima giliran baharu buat masa ini. Imbas semula apabila kedai dibuka.",
   lastCallClosed: "Kedai akan tutup sebentar lagi, tidak menerima pelanggan baharu",
   alreadyInQueue: "Anda sudah berada dalam giliran ini pada telefon ini",
   joinFailed: "Ada masalah. Sila cuba lagi.",

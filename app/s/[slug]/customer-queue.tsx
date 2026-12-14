@@ -9,7 +9,7 @@ import {
   type CustomerError,
   type NameProblem,
 } from "@/lib/customer/view";
-import type { Dictionary, Lang } from "@/lib/i18n";
+import { format, type Dictionary, type Lang } from "@/lib/i18n";
 import { REFETCH_TIMEOUT_MS, useCatchUp, useOutOfDate } from "@/lib/out-of-date";
 import { useQueueChanged } from "@/lib/queue-changed";
 import { createViewOrder } from "@/lib/view-order";
@@ -285,7 +285,7 @@ export function CustomerQueue({
   if (stage.kind === "rejected") {
     return withWarning(
       <Blocked
-        title={rejectionMessage(stage.reason, dict)}
+        title={rejectionMessage(stage.reason, dict, view.shop.name)}
         action={dict.tryAgain}
         onRetry={tryAgain}
       />
@@ -356,6 +356,15 @@ export function CustomerQueue({
     );
   }
 
+  if (view.shop.joiningState === "closed") {
+    return withWarning(
+      <Announcement
+        shopName={view.shop.name}
+        message={joiningClosedMessage(view.shop.name, dict)}
+      />
+    );
+  }
+
   const joinForm = (
     <JoinForm
       dict={dict}
@@ -392,10 +401,20 @@ function busyMessage(stage: BusyStage, dict: Dictionary): string {
   }
 }
 
-function rejectionMessage(reason: CustomerError | "failed", dict: Dictionary): string {
+function joiningClosedMessage(shopName: string, dict: Dictionary): string {
+  return format(dict.joiningClosed, { shop: shopName });
+}
+
+function rejectionMessage(
+  reason: CustomerError | "failed",
+  dict: Dictionary,
+  shopName: string,
+): string {
   switch (reason) {
     case "queue_full":
       return dict.queueFull;
+    case "shop_closed":
+      return joiningClosedMessage(shopName, dict);
     case "last_call":
       return dict.lastCallClosed;
     case "not_last_call":

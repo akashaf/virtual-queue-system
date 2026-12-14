@@ -7,6 +7,7 @@ import {
   closeShopDay,
   markTicketNoShow,
   markTicketServed,
+  openOwnerShop,
   removeQueueTicket,
   startShopLastCall,
   undoTicketServed,
@@ -75,6 +76,13 @@ export async function removeTicket(
   const ticketId = formData.get("ticketId");
   if (!isUuid(ticketId)) return { ok: false, reason: "failed" };
   return dispatched(await removeQueueTicket(ticketId));
+}
+
+export async function openShop(
+  _previous: OwnerOutcome<JoiningStateResult> | null,
+  _formData: FormData,
+): Promise<OwnerOutcome<JoiningStateResult>> {
+  return dispatched(await openOwnerShop());
 }
 
 export async function startLastCall(

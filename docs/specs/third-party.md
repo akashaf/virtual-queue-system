@@ -49,7 +49,7 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). How each service is used in c
   - Mark `SUPABASE_SECRET_KEY`, `ONESIGNAL_REST_API_KEY`, `OPERATOR_API_KEY` and `CRON_SECRET` as secret with `--secret`, which does work on Free.
   - **Secret values are write-only:** once set, neither the CLI nor the dashboard can read them back. The Operator needs `OPERATOR_API_KEY` for the Postman runbook in [§7](#7-operator-runbook-onboarding-a-shop), so the generated values are mirrored to a local, gitignored `.env.netlify.production`. That file is the only readable copy — losing it means rotating the key. It is deliberately *not* called `.env.production.local`, a name `next build` loads by itself.
   - Only **Production** is deployed, and it points at the real Supabase project. Deploy Previews and Branch deploys stay disabled (below); if they're ever enabled, give them values for a separate Supabase project.
-- **Scheduled Functions:** one function, `netlify/functions/daily.mts`, scheduled `0 19 * * *` (UTC). It only calls `POST /api/cron/daily` with the `CRON_SECRET` header; see [backend.md §9](./backend.md#9-scheduled-jobs-netlify-scheduled-functions). Scheduled functions only run on published production deploys, and can be triggered with *Run now* in the Netlify UI for testing.
+- **Scheduled Functions:** one function, `netlify/functions/daily.mts`, scheduled `0 16 * * *` (UTC), which is midnight in Malaysia. It only calls `POST /api/cron/daily` with the `CRON_SECRET` header; see [backend.md §9](./backend.md#9-scheduled-jobs-netlify-scheduled-functions). Scheduled functions only run on published production deploys, and can be triggered with *Run now* in the Netlify UI for testing, but not while Shops are open: the midnight close in it stops them taking joins.
 - **Function limits:** Netlify functions have a short synchronous execution limit. All queue work is one database call, and pushes go out in parallel with `Promise.allSettled`, so no request should come close to it.
 - **Deploy Previews: disabled** (`build_settings.skip_prs = true`), and **branch deploys are limited to `main`**, the production branch (`build_settings.allowed_branches = ["main"]`). A preview wired to real data would expose the Operator API, and password protection isn't available on the Free plan. Production must stay public for customers.
 
@@ -145,7 +145,7 @@ Vocabulary follows [CONTEXT.md](../../CONTEXT.md). How each service is used in c
 1. Postman: `POST /api/operator/shops` with slug, name, owner email and a generated password.
 2. Postman: `GET /api/operator/shops/{slug}/qr.png`, save it, and put it in the poster.
 3. Scan the poster and join the queue from a phone to confirm it works.
-4. Give the Owner their login and a one-page guide: Call next → Done → Last Call → Close Shop.
+4. Give the Owner their login and a one-page guide: Open Shop → Call next → Done → Last Call → Close Shop.
 5. Monthly: `GET /api/operator/billing?month=YYYY-MM`, then send each Owner their amount (Served × RM0.25) for payment by DuitNow or bank transfer.
 
 ## 8. Upgrade triggers

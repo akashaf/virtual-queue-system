@@ -202,6 +202,12 @@ describe("applyMove", () => {
     expect(reopened.waiting).toEqual(queue.waiting);
   });
 
+  test("Open Shop opens Joining and leaves the Carried-over Tickets where they are", () => {
+    const closed = { ...queue, shop: { ...queue.shop, joiningState: "closed" as const } };
+    const opened = applyMove(closed, { kind: "open_shop" }, now);
+    expect(opened).toEqual({ ...closed, shop: { ...closed.shop, joiningState: "open" } });
+  });
+
   test("Close Shop keeps only the unspent carry choices, renumbered from 1", () => {
     const waiting = [
       waitingTicket({ id: "w-1", number: 4, lastCallChoice: "stay" }),
@@ -214,7 +220,8 @@ describe("applyMove", () => {
 
     const closed = applyMove(closing, { kind: "close_shop" }, now);
 
-    expect(closed.shop.joiningState).toBe("open");
+    // The next day waits for Open Shop.
+    expect(closed.shop.joiningState).toBe("closed");
     expect(closed.waiting).toEqual([
       { ...waiting[1], number: 1, lastCallChoice: null, carriedOver: true },
       { ...waiting[3], number: 2, lastCallChoice: null, carriedOver: true },

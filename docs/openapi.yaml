@@ -329,8 +329,11 @@ components:
           description: "`false` when the Shop is switched off"
         joiningState:
           type: string
-          enum: [open, last_call]
-          description: "`last_call` after the Owner pressed Last Call and before Close Shop"
+          enum: [open, last_call, closed]
+          description: >-
+            Whether the Queue takes new Customers. `closed` after Close Shop, or after midnight if the
+            Owner forgot it, until the Owner presses Open Shop. `last_call` after the Owner pressed
+            Last Call and before Close Shop
         currentQueueDayId: { type: [string, "null"], format: uuid }
         createdAt: { type: string, format: date-time }
         servedThisMonth:

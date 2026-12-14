@@ -9,7 +9,7 @@ In scope for the MVP:
 - The Owner queue operations
 - The Operator admin API
 - Web Push dispatch through OneSignal
-- Scheduled cleanup jobs
+- A scheduled daily job: the midnight close and cleanup
 - Billing counts
 
 Out of scope: payments, WhatsApp/SMS, multi-shop Owners, Barbers, In-person Customers.
@@ -50,7 +50,7 @@ All timestamps are `timestamptz`, stored in UTC. Business-date logic uses `Asia/
 | heads_up_threshold | int not null default 3 | Must be ≥ 1 |
 | max_queue_size | int not null default 30 | Counts Waiting + Called |
 | is_active | boolean not null default true | false = Deactivated Shop |
-| joining_state | enum `open` \| `last_call` not null default `open` | |
+| joining_state | enum `open` \| `last_call` \| `closed` not null default `open` | Whether the Queue takes new Tickets (Joining, CONTEXT.md). Transitions in §4 |
 | current_queue_day_id | uuid → `queue_days.id` | Always set once the Shop is created |
 | created_at | timestamptz default now() | |
 
@@ -129,6 +129,20 @@ Rules:
   - Tickets included in the function's return value are sent a push.
   - The exception is the Join call itself: a Ticket that joins already inside the threshold of a Started day is marked sent without a push, because the customer is looking at the page. One that joins before the day has Started is not marked: the day's first Call next tells it with everyone else.
 
+**Joining** (`shops.joining_state`, #44, [ADR 0007](../adr/0007-joining-needs-no-location.md)):
+
+| From | Action | Actor | To |
+|---|---|---|---|
+| closed | Open Shop | Owner | open |
+| open | Last Call | Owner | last_call |
+| last_call | Reopen joining | Owner | open |
+| any | Close Shop | Owner | closed, in the next Queue Day |
+| open | Midnight close | system | closed, in the same Queue Day |
+
+- Only Join depends on it being `open`. Call next, Done, Undo, No-show, Remove and Leave work in every state, so the Owner can serve Carried-over Tickets before opening.
+- A Shop in `last_call` at midnight stays there: it takes no joins already, and its Owner can still take Last Call back.
+- A new Shop starts `open`, until its first Close Shop or midnight close.
+
 ## 5. Postgres functions
 
 All functions are `security definer` with `search_path = ''` and lock the Shop row first. Each returns `{ result, alerts }`. `alerts` is `[{ ticket_id, kind }]`, with `kind ∈ heads_up | called | last_call | shop_closed`, and Next.js dispatches them. The read-only `get_*` functions are the exception: they return their view directly, because there is nothing to alert about.
@@ -150,12 +164,12 @@ Some helpers are never called from outside the database, and are revoked from ev
 - `malaysia_day(date)`, `billing_month(date)`, `current_billing_month()` — a Malaysian calendar day, the Billing Month holding a date, and the Billing Month now, each as a `tstzrange` of the instants it spans in `Asia/Kuala_Lumpur`. The one definition of those bounds: `get_owner_history`, `billing_summary` and `operator_shops` all read them.
 - `served_count(shop_id, span)` — a Shop's Served Tickets in a span, `status = 'served'` only, compared with the span's bounds rather than `<@` so the `(shop_id, served_at)` index serves it. Every Served count in the app goes through it, so the Owner's month so far, the Operator's `servedThisMonth` and the invoice cannot disagree.
 - `estimated_wait(shop, ticket)` — the Estimated Wait range below, or null. Lives beside `customer_view_json`, which is its only caller, so every path that returns the customer view carries the same estimate.
-- `stamp_heads_ups(shop)` — the §4 Heads-up rule in one place: stamps every Waiting Ticket inside the threshold that has not been told, and returns them as `heads_up` alerts. The last thing every mutation does, including the ones that move nobody up, so a Ticket owed a Heads-up for any reason — a threshold raised under it — is told by the very next press. A joining Ticket is never among them: in a Started day `add_ticket` has already stamped it, and before then nothing is stamped. Stamps nothing until the Queue Day has Started (#41), which covers every caller at once: Close Shop opens the next day with the carried Tickets at its front and Joining open, and without the guard the first join or leave of the night pushed "almost your turn" to them. `close_shop` itself still does not call it (#11). The new day's first Call next sets `called_at` before stamping, so that press tells whoever is owed one. A carried Ticket keeps its `heads_up_sent_at` for the same reason the Heads-up is one-time per Ticket (CONTEXT.md): one already told is not told again tomorrow.
+- `stamp_heads_ups(shop)` — the §4 Heads-up rule in one place: stamps every Waiting Ticket inside the threshold that has not been told, and returns them as `heads_up` alerts. The last thing every mutation does, including the ones that move nobody up, so a Ticket owed a Heads-up for any reason — a threshold raised under it — is told by the very next press. A joining Ticket is never among them: in a Started day `add_ticket` has already stamped it, and before then nothing is stamped. Stamps nothing until the Queue Day has Started (#41), which covers every caller at once: Close Shop opens the next day with the carried Tickets at its front, and without the guard the first join or leave before anyone was called pushed "almost your turn" to them. `close_shop` itself still does not call it (#11). The new day's first Call next sets `called_at` before stamping, so that press tells whoever is owed one. A carried Ticket keeps its `heads_up_sent_at` for the same reason the Heads-up is one-time per Ticket (CONTEXT.md): one already told is not told again tomorrow.
 
 ### Customer functions (execute granted to `service_role` only)
 - `join_queue(slug, device_id, name)` → `{ result: <the customer view below>, alerts }`. A join moves nobody up, so its alerts are only ever Heads-ups an earlier change left owed — never the joining Ticket
   - No location is asked for or checked ([ADR 0007](../adr/0007-joining-needs-no-location.md)). The Queue limits abuse with one active Ticket per device and No-show (and the Join Ban, #45).
-  - Checked in this order: `shop_inactive`, `last_call`, `already_in_queue`, `queue_full`.
+  - Checked in this order: `shop_inactive`, `shop_closed` (Joining is Closed), `last_call`, `already_in_queue`, `queue_full`.
   - A slug no Shop has raises `shop_inactive` too. A printed QR code outlives the Shop it was printed for, and a Customer holding an old one needs the same answer either way.
   - A Ticket that joins already inside the Heads-up Threshold of a Started Queue Day gets `heads_up_sent_at = now()` and no alert, per §4 (before the day has Started it is left unstamped, and the first Call next tells it): the Customer is looking at the page that is about to tell them how many are ahead, and marking it is what stops the next mutation alerting them for nothing. The threshold is measured against the Queue only, so Called Tickets do not push a new joiner out of it.
   - A null or blank name is refused as a `23514`, the same as one over 30 characters. The column itself allows null, because erasure leaves one behind.
@@ -189,17 +203,19 @@ Some helpers are never called from outside the database, and are revoked from ev
   - `back_in_queue`: Done frees the device, so the Customer may already hold a new Ticket. Putting the old one back would give them two active Tickets, which the one-active-Ticket-per-device index refuses — and a raw `23505` is no way to tell an Owner that the person in front of them is queueing again
 - Every owner function raises `shop_inactive` when the caller runs no active Shop, because each one starts by locking their Shop
 - Every function that names a Ticket raises `ticket_not_found` when it is not one of the caller's, is not in their current Queue Day, or is no longer in a status the action accepts. One token for all three: an Owner learns nothing about another Shop's Queue, and a stale button on their own screen is told the same true thing — that Ticket is not one they can act on now
+- `open_shop()` (#44): sets `joining_state = open` from `closed`. Does nothing when already `open`, because two Owner phones may both press it. Error `last_call` during Last Call, which `cancel_last_call` is for
 - `start_last_call()`
+  - Only from `open`: error `shop_closed` while Joining is Closed. Pressed again during Last Call it does nothing, so the Queue is not alerted twice.
   - Sets `joining_state = last_call` and `queue_days.last_call_at`.
   - Returns a `last_call` alert for every Waiting Ticket.
-- `cancel_last_call()`: sets `joining_state = open` and keeps existing choices
+- `cancel_last_call()`: sets `joining_state = open` and keeps existing choices. Error `shop_closed` while Joining is Closed, or a phone still showing **Reopen joining** after Close Shop would open the next day without Open Shop
 - `close_shop(sign_in_max_days)`
   - Error `tickets_still_called` if any Ticket is Called; the Owner must resolve those first.
   - `sign_in_max_days` is `OWNER_SIGN_IN_MAX_DAYS`, passed by the Server Action; anything below 1 is a `22023`.
   - Closes the current Queue Day and creates a new one.
   - Moves carry-choice Tickets to the new Queue Day, numbered 1..k in their original order, with `carried_over_at = now()` and `last_call_choice = null`.
   - Removes the remaining Waiting Tickets, each with a `shop_closed` alert.
-  - Resets `joining_state = open`.
+  - Sets `joining_state = closed`: the new Queue Day takes no joins until Open Shop (#44).
   - Ends every one of the caller's Sign-ins at least `sign_in_max_days` old, on any device, by deleting their `auth.sessions` rows as `revoke_owner_sessions` does (ADR 0006). Younger Sign-ins and other Owners' are left alone, and a refused Close Shop ends none. Returns `{ carried_over, removed, signed_out }`, where `signed_out` says whether the calling device's own Sign-in was among them. Not Supabase's `[auth.sessions] timebox`, even on Pro: that logs Owners out mid-day.
 - `get_owner_queue()` → `{ shop: { id, name, joining_state }, waiting: [{ id, number, name, joined_at, last_call_choice, carried_over }], called: [{ id, number, name, called_at, no_show_in_ms }], just_served: [{ id, number, name, undo_expires_in_ms }] }` for the current Queue Day
   - `last_call_choice` and `carried_over` (#11) feed the Waiting rows' badges, and the Close Shop confirmation counts them the way `close_shop` will act: only an unspent carry choice moves
@@ -233,6 +249,7 @@ Some helpers are never called from outside the database, and are revoked from ev
   - Every Shop is listed, oldest first, Deactivated ones included and a Shop that Served nobody at `0`, so "nothing to invoice" is never confused with "not counted".
   - A month that is not `YYYY-MM` is a `22023`; the admin API checks first.
   - Delivered so far (#13): all of it.
+- `midnight_close()` → the number of Shops it closed (#44). Sets `joining_state = closed` on every Shop that is `open`, locking them in id order. A bare count rather than an envelope: it changes no Ticket, so there is nobody to alert
 - `expire_carried_over()` → `{ result: { expired }, alerts }`
   - Removes Waiting Tickets with `carried_over_at < now() - 3 days` as `carry_over_expired`. A Called one is left in the chair.
   - Locks each affected Shop in id order, then returns the Heads-ups the Tickets behind are now owed. None for a Deactivated Shop, which cannot call anyone, nor for one whose current Queue Day has not Started.
@@ -261,7 +278,7 @@ Some helpers are never called from outside the database, and are revoked from ev
 |---|---|---|
 | `joinQueue(slug, formData)`, called by the join form's `useActionState` action | Device cookie (created here if missing) | `join_queue` |
 | `leaveQueue(ticketId)`, `chooseLastCall(ticketId, choice)` | Device cookie | Matching function |
-| `callNext()`, `markServed(id)`, `undoServed(id)`, `markNoShow(id)`, `removeTicket(id)`, `startLastCall()`, `cancelLastCall()`, `closeShop()` | Supabase session, Shop active | Matching function via the user-JWT client |
+| `callNext()`, `markServed(id)`, `undoServed(id)`, `markNoShow(id)`, `removeTicket(id)`, `openShop()`, `startLastCall()`, `cancelLastCall()`, `closeShop()` | Supabase session, Shop active | Matching function via the user-JWT client |
 | `signIn(email, password)`, `signOut()` | — | Supabase Auth. `signIn` rejects Deactivated Shops, and makes the password sign-in alone with the secret key to forward the Owner's IP (third-party.md §3) |
 | `signOutOtherDevices()` | Supabase session | Supabase Auth `signOut({ scope: "others" })`, through `endOtherSignIns` in `lib/auth/owner.ts` |
 
@@ -338,17 +355,18 @@ export default async () => {
   })
   if (!response.ok) throw new Error(`POST /api/cron/daily answered ${response.status}`)
 }
-export const config = { schedule: '0 19 * * *' } // 19:00 UTC = 03:00 Malaysia time
+export const config = { schedule: '0 16 * * *' } // 16:00 UTC = 00:00 Malaysia time
 ```
 
 It throws on a missing `URL` or `CRON_SECRET` and on a failed call, so a broken run shows as failed in the Netlify function log. `URL` is one of the three read-only variables Netlify provides to functions at runtime. It imports nothing from the app, because Netlify bundles it separately from Next.js.
 
 `POST /api/cron/daily`:
 - Verifies `Authorization: Bearer ${CRON_SECRET}` in constant time; returns 401 otherwise. Netlify does **not** add this header automatically, so the scheduled function sends it.
-- Runs `expire_carried_over`, dispatches the resulting alerts, then runs `erase_expired_personal_data`.
-- Must be idempotent, because a manual "Run now" from the Netlify UI or a retry may call it twice.
+- Runs `midnight_close` first (#44), so a failure further down never leaves Shops open overnight: every Shop with `joining_state = open` becomes `closed`. No Ticket changes, the Queue Day does not end, and Shops in `last_call` are left alone. The schedule is midnight for this step; the cleanup runs with it.
+- Then runs `expire_carried_over`, dispatches the resulting alerts, then runs `erase_expired_personal_data`.
+- Must be idempotent, because a manual "Run now" from the Netlify UI or a retry may call it twice. A run during the day is not harmless, though: the midnight close also closes the Shops open for business, and their Owners have to press Open Shop again.
 - Sends the alerts inline rather than in `after()`, because nobody is waiting on this response except the scheduled function.
-- Answers `200 { expired, alerts, erasedTickets, deletedPushSends, deletedOneSignalUsers }`: counts only, never names. Anything unexpected is reported to Sentry and answered `500 { error: "internal_error" }`. A missing `CRON_SECRET` crashes through, as a missing Operator key does.
+- Answers `200 { joiningClosed, expired, alerts, erasedTickets, deletedPushSends, deletedOneSignalUsers }`: counts only, never names. `joiningClosed` is how many Shops the midnight close closed. Anything unexpected is reported to Sentry and answered `500 { error: "internal_error" }`. A missing `CRON_SECRET` crashes through, as a missing Operator key does.
 - The bearer check, the 401, and the reported 500 all come from `bearerRoute` in `lib/bearer.ts`, which the Operator API uses too.
 - Delivered so far (#15): all of it.
 

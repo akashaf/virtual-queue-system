@@ -3,6 +3,7 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
+  openShop,
   resetTestData,
   serviceClient,
   signInAs,
@@ -133,7 +134,8 @@ describe("close_shop", () => {
       expect(row.removed_reason).toBe("close_shop");
     }
 
-    // Joining reopens, and the next number follows the carried Tickets.
+    // Once the Shop opens, the next number follows the carried Tickets.
+    await openShop(client);
     const next = await join(shop.slug, crypto.randomUUID(), "Lina");
     expect(next.number).toBe(3);
   });
@@ -147,6 +149,7 @@ describe("close_shop", () => {
 
     await client.rpc("close_shop", { p_sign_in_max_days: 7 });
 
+    await openShop(client);
     const fresh = await join(shop.slug);
     expect(fresh.number).toBe(1);
   });
@@ -160,6 +163,7 @@ describe("close_shop", () => {
     await client.rpc("close_shop", { p_sign_in_max_days: 7 });
     expect((await ticketRow(ticket.id)).status).toBe("waiting");
 
+    await openShop(client);
     // The next evening: choosing carry again changes nothing at Close Shop.
     await client.rpc("start_last_call");
     await choose(ticket.id, ticket.deviceId, "carry");
@@ -190,14 +194,14 @@ describe("close_shop", () => {
       shop: { joining_state: string };
       ticket: { id: string; status: string; removed_reason: string } | null;
     };
-    expect(view.shop.joining_state).toBe("open");
+    expect(view.shop.joining_state).toBe("closed");
     expect(view.ticket).toMatchObject({
       id: ticket.id,
       status: "removed",
       removed_reason: "close_shop",
     });
 
-    // The morning after, the goodbye has expired and the join form is back.
+    // The morning after, the goodbye has expired and no Ticket is shown.
     await db.query(
       `update public.queue_days set closed_at = closed_at - interval '7 hours'
        where shop_id = $1 and closed_at is not null`,
@@ -264,6 +268,7 @@ describe("close_shop", () => {
     expect(await dayStarted()).toBe(true);
     await client.rpc("close_shop", { p_sign_in_max_days: 7 });
     expect(await dayStarted()).toBe(false);
+    await openShop(client);
     await join(shop.slug);
     expect(await dayStarted()).toBe(false);
     await client.rpc("call_next");
@@ -278,7 +283,8 @@ describe("close_shop", () => {
     await choose(carried.id, carried.deviceId, "carry");
     await client.rpc("close_shop", { p_sign_in_max_days: 7 });
 
-    // The next day: a fresh join, then Last Call again and one answer so far.
+    // The next day: Open Shop, a fresh join, then Last Call again and one answer so far.
+    await openShop(client);
     const fresh = await join(shop.slug, crypto.randomUUID(), "Siti");
     await client.rpc("start_last_call");
     await choose(fresh.id, fresh.deviceId, "stay");

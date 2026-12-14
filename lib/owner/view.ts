@@ -125,12 +125,12 @@ export function toTicketRef(json: unknown): TicketRef {
   return { id: ticket.id, number: ticket.number };
 }
 
-/** Where a Last Call press left the door: the least its screen needs back. */
+/** Where an Open Shop or Last Call press left the door: the least its screen needs back. */
 export interface JoiningStateResult {
   joiningState: JoiningState;
 }
 
-/** Reads the Shop's joining state after a Last Call press from its payload. */
+/** Reads the Shop's joining state after an Open Shop or Last Call press from its payload. */
 export function toJoiningStateResult(json: unknown): JoiningStateResult {
   const result = json as { joining_state: JoiningState };
   return { joiningState: result.joining_state };
@@ -201,6 +201,8 @@ export function toOwnerQueue(json: unknown): OwnerQueue {
  */
 export const OWNER_ERRORS = [
   "shop_inactive",
+  "shop_closed",
+  "last_call",
   "queue_empty",
   "ticket_not_found",
   "undo_expired",
@@ -233,6 +235,7 @@ export type QueueMove =
   | { kind: "undo_served"; ticketId: string }
   | { kind: "mark_no_show"; ticketId: string }
   | { kind: "remove_ticket"; ticketId: string }
+  | { kind: "open_shop" }
   | { kind: "start_last_call" }
   | { kind: "cancel_last_call" }
   | { kind: "close_shop" };
@@ -328,13 +331,14 @@ export function applyMove(queue: OwnerQueue, move: QueueMove, now: Date): OwnerQ
     case "start_last_call":
       return { ...queue, shop: { ...queue.shop, joiningState: "last_call" } };
 
+    case "open_shop":
     case "cancel_last_call":
       return { ...queue, shop: { ...queue.shop, joiningState: "open" } };
 
     case "close_shop":
       return {
         ...queue,
-        shop: { ...queue.shop, joiningState: "open" },
+        shop: { ...queue.shop, joiningState: "closed" },
         // The same rule close_shop applies: unspent carry choices move to the
         // front of the new day, renumbered 1..k in original order with the
         // choice honoured and cleared; everyone else's day is over — as is the

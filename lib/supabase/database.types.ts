@@ -392,7 +392,9 @@ export type Database = {
       malaysia_day: { Args: { p_day: string }; Returns: unknown }
       mark_no_show: { Args: { p_ticket_id: string }; Returns: Json }
       mark_served: { Args: { p_ticket_id: string }; Returns: Json }
+      midnight_close: { Args: never; Returns: number }
       no_show_window: { Args: never; Returns: string }
+      open_shop: { Args: never; Returns: Json }
       operator_shops: {
         Args: { p_slug?: string }
         Returns: {
@@ -467,7 +469,7 @@ export type Database = {
       undo_window: { Args: never; Returns: string }
     }
     Enums: {
-      joining_state: "open" | "last_call"
+      joining_state: "open" | "last_call" | "closed"
       last_call_choice: "stay" | "carry"
       removed_reason: "owner" | "close_shop" | "carry_over_expired"
       ticket_status:
@@ -607,7 +609,7 @@ export const Constants = {
   },
   public: {
     Enums: {
-      joining_state: ["open", "last_call"],
+      joining_state: ["open", "last_call", "closed"],
       last_call_choice: ["stay", "carry"],
       removed_reason: ["owner", "close_shop", "carry_over_expired"],
       ticket_status: [

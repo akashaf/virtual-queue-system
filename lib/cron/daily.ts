@@ -9,7 +9,9 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** What one run did, for the scheduled function's log. Counts only: no names. */
-export interface DailyCleanupReport {
+export interface DailyJobReport {
+  /** Shops the midnight close found still open. */
+  joiningClosed: number;
   expired: number;
   alerts: number;
   erasedTickets: number;
@@ -18,21 +20,30 @@ export interface DailyCleanupReport {
 }
 
 /**
- * The daily job (backend.md §9), in the order the spec gives: expire stale
- * Carried-over Tickets, push the Heads-ups that moved the Queue up, then erase
- * personal data past its 30 days, here and in OneSignal.
+ * The daily job (backend.md §9), in the order the spec gives: the midnight
+ * close, for every Shop still open, then expire stale Carried-over Tickets,
+ * push the Heads-ups that moved the Queue up, then erase personal data past its
+ * 30 days, here and in OneSignal.
  *
  * The alerts are sent inline rather than in `after()`: nobody is waiting on
  * this response but the scheduled function, and the job is not done until the
  * Customers who moved up have been told.
  *
- * Safe to run twice: both functions only act on what is still due.
+ * Safe to run twice in a night: every function only acts on what is still due.
+ * Run during the day, the midnight close also closes the Shops open for business,
+ * and their Owners have to press Open Shop again.
  */
-export async function runDailyCleanup(
+export async function runDailyJob(
   send?: PushSender,
   removeUser?: OneSignalUserRemover,
-): Promise<DailyCleanupReport> {
+): Promise<DailyJobReport> {
   const supabase = createAdminClient();
+
+  // First, so a failure further down never leaves the Shops open overnight.
+  const midnightClose = await supabase.rpc("midnight_close");
+  if (midnightClose.error) {
+    throw new Error(`midnight_close failed: ${midnightClose.error.message}`);
+  }
 
   const expiry = await supabase.rpc("expire_carried_over");
   if (expiry.error) throw new Error(`expire_carried_over failed: ${expiry.error.message}`);
@@ -60,6 +71,7 @@ export async function runDailyCleanup(
   );
 
   return {
+    joiningClosed: midnightClose.data,
     expired: result.expired,
     alerts: alerts.length,
     erasedTickets: erased.erased_tickets,

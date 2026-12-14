@@ -143,7 +143,9 @@ both an iPhone and an Android phone** to make sure it works.
 
 ### Step 3: Test it
 
-Scan the poster and join the Queue. When it works, tap **Leave** so your test doesn't stay in
+Scan the poster and join the Queue. A new Shop accepts people straight away, until its first
+**Close Shop** or the first midnight. If the page says the Shop isn't taking new joins, log in as
+the Owner and press **Open Shop** first. When it works, tap **Leave** so your test doesn't stay in
 the Queue.
 
 ### Step 4: Hand it over to the Owner
@@ -151,7 +153,7 @@ the Queue.
 Give the Owner:
 - the login page: `https://virtual-queue-system.netlify.app/login`
 - their email and password (send these privately)
-- the order of their day: **Call next → Done → Last Call → Close Shop** (see §4)
+- the order of their day: **Open Shop → Call next → Done → Last Call → Close Shop** (see §4)
 
 ---
 
@@ -178,7 +180,8 @@ The Owner can **Remove**, and the Customer can **Leave**, at any time, not only 
 
 1. Scans the poster. This opens the Shop's page.
 2. Types their name (1–30 characters) and taps **Join queue**. Joining works from anywhere, but
-   only while the Shop is accepting people. The phone is never asked for its location.
+   only after the Owner has pressed **Open Shop** that day. Before then the page says the Shop
+   isn't taking new joins. The phone is never asked for its location.
 3. Allows notifications if the phone asks. Now they can walk away and wait somewhere else. They
    will get:
    - **Almost your turn**, when only a few people are ahead of them. Not before the Owner's
@@ -193,12 +196,23 @@ The Owner can **Remove**, and the Customer can **Leave**, at any time, not only 
 **iPhone users:** alerts only arrive while the page is open, unless they add the page to their
 Home Screen. The page explains this to them.
 
+### What the Owner does each morning
+
+Press **Open Shop** on the `/dashboard` page. **Nobody can join until this is done**, every day:
+**Close Shop** closes joining, and so does midnight if the Owner forgot to press it.
+
+- People who moved from the previous day are already at the front of the line. The Owner can press
+  **Call next** for them before opening the Shop.
+- If the Owner forgot **Close Shop** last night, yesterday's Queue is still there. To start a fresh
+  day, press **Open Shop**, then **Last Call**, then **Close Shop**, then **Open Shop** again.
+
 ### What the Owner does during the day
 
 On the `/dashboard` page:
 
 | Button | What it does |
 |---|---|
+| **Open Shop** | Lets Customers join. Shown only while joining is closed |
 | **Call next** | Calls the next Customer in line. If several chairs are free, press it once per chair |
 | **Done** | The haircut is finished. The Customer is marked **Served**. **Undo** is available for 2 minutes in case of a mistake |
 | **No-show** | The Customer was called but never came. This button appears 5 minutes after the call |
@@ -223,7 +237,7 @@ the last 30 days, and how much the Owner owes this month.
    - People who chose *Move to next day* are first in line next time, as #1, #2… in the same
      order as before.
    - Everyone else still waiting is removed and told the Shop has closed.
-   - The Queue opens again straight away for the next day.
+   - Nobody can join until the Owner presses **Open Shop** the next day.
 
 A Queue Day runs from one Close Shop to the next. It does not follow the calendar. Ticket numbers
 start again at #1 after every Close Shop.
@@ -391,11 +405,12 @@ this by hand.
 
 | When | What happens |
 |---|---|
-| Every night at 3:00 am (Malaysia time) | The system cleans up: <br>1. Customers who moved to the next day but are still waiting after 3 days are removed. Nobody is sent "almost your turn" for it: the day has not started yet, so the alert waits for the first **Call next** <br>2. Customer names and device IDs are erased from Tickets older than 30 days, to protect their privacy (PDPA). The counts used for billing are kept |
+| Every night at midnight (Malaysia time) | 1. Joining closes at every Shop that is still open, until its Owner presses **Open Shop**. Nobody in the Queue is affected. A Shop in **Last Call** stays in Last Call <br>2. Customers who moved to the next day but are still waiting after 3 days are removed. Anyone this moves up may be sent "almost your turn", but only if the Owner forgot **Close Shop** and the day is still running. After a **Close Shop** the alert waits for the first **Call next** <br>3. Customer names and device IDs are erased from Tickets older than 30 days, to protect their privacy (PDPA). The counts used for billing are kept |
 | Whenever an error happens on the live site | It is recorded in Sentry, which can email you about it |
 
-If the nightly cleanup didn't run, you can start it yourself: open Netlify → *Functions* →
-`daily` → **Run now**. Running it twice does no harm.
+If the nightly job didn't run, you can start it yourself: open Netlify → *Functions* →
+`daily` → **Run now**. Do this only when the Shops are closed for the day: it stops every open Shop
+from taking new Customers until its Owner presses **Open Shop** again.
 
 ---
 
@@ -413,7 +428,8 @@ The details are in Sentry.
 | The whole site is down or shows "paused" | Open the Netlify dashboard. The free plan stops the site when its monthly allowance runs out. Upgrade to a paid plan |
 | The Customer page or the dashboard shows errors | Open the Supabase dashboard. A free project goes to sleep after a week without use. Wake it up (restore it), and consider upgrading to Pro |
 | You got an error email from Sentry | Open Sentry to see the error and which page it happened on |
-| The nightly cleanup failed | Open Netlify → *Functions* → `daily` and read the log. If it shows **401**, the `CRON_SECRET` setting in Netlify is wrong. Fix it by hand in Netlify |
+| Customers say they can't join | The Owner probably hasn't pressed **Open Shop** today. `joiningState` shows `closed` (§5, *See one Shop*) |
+| The nightly job failed | Open Netlify → *Functions* → `daily` and read the log. If it shows **401**, the `CRON_SECRET` setting in Netlify is wrong. Fix it by hand in Netlify |
 | An Owner can't log in | Check whether the Shop is switched off (§5, *See one Shop*). If it is on, reset their password |
 | Customers with iPhones miss their alerts | This is normal unless they added the page to their Home Screen. They need to keep the page open |
 

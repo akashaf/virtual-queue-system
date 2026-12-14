@@ -105,6 +105,12 @@ export async function removeQueueTicket(
   );
 }
 
+/** Opens Joining for the day, after a Close Shop or the midnight close. */
+export async function openOwnerShop(): Promise<Mutated<OwnerOutcome<JoiningStateResult>>> {
+  const supabase = await createClient();
+  return outcome("open_shop", await supabase.rpc("open_shop"), toJoiningStateResult);
+}
+
 /** Stops new joins and asks every Waiting Customer to choose (Last Call). */
 export async function startShopLastCall(): Promise<
   Mutated<OwnerOutcome<JoiningStateResult>>

@@ -1,5 +1,5 @@
 /**
- * The daily cleanup job's schedule, and nothing else (backend.md §9). A Netlify
+ * The daily job's schedule, and nothing else (backend.md §9). A Netlify
  * scheduled function cannot be called by URL and has a short time limit, so the
  * work lives in the Next.js route `POST /api/cron/daily`; this only calls it.
  *
@@ -25,5 +25,6 @@ export default async function daily(): Promise<void> {
   }
 }
 
-// 19:00 UTC = 03:00 Malaysia time, which has no daylight saving.
-export const config = { schedule: "0 19 * * *" };
+// 16:00 UTC = 00:00 Malaysia time, which has no daylight saving. Midnight itself,
+// because the job closes Joining at every Shop still open (the midnight close).
+export const config = { schedule: "0 16 * * *" };

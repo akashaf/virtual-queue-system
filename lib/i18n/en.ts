@@ -33,6 +33,7 @@ export const en = {
 
   // Why a join did not work
   queueFull: "Queue full, please check back soon",
+  joiningClosed: "{shop} isn't taking new joins right now. Scan again when it opens.",
   lastCallClosed: "Shop is closing soon, not taking new customers",
   alreadyInQueue: "You're already in this queue on this phone",
   joinFailed: "Something went wrong. Please try again.",

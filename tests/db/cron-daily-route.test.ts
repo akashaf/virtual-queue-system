@@ -17,7 +17,7 @@ const APP_BASE_URL = "https://virtual-queue-system.netlify.app";
 
 let db: Client;
 let POST: typeof import("@/app/api/cron/daily/route").POST;
-let runDailyCleanup: typeof import("@/lib/cron/daily").runDailyCleanup;
+let runDailyJob: typeof import("@/lib/cron/daily").runDailyJob;
 let fetchSpy: { mock: { calls: unknown[][] } };
 
 beforeAll(async () => {
@@ -44,7 +44,7 @@ beforeAll(async () => {
   });
 
   ({ POST } = await import("@/app/api/cron/daily/route"));
-  ({ runDailyCleanup } = await import("@/lib/cron/daily"));
+  ({ runDailyJob } = await import("@/lib/cron/daily"));
   db = await connectDb();
   await resetTestData(db);
 });
@@ -74,6 +74,13 @@ async function ticketRow(ticketId: string) {
   return rows[0] as { status: string; customer_name: string | null; heads_up_sent_at: string | null };
 }
 
+async function openShopCount() {
+  const { rows } = await db.query(
+    "select count(*)::int as n from public.shops where joining_state = 'open'",
+  );
+  return rows[0].n as number;
+}
+
 describe("POST /api/cron/daily", () => {
   test("answers 401 without the secret, or with the wrong one, and does nothing", async () => {
     const { shop } = await createShop();
@@ -87,6 +94,7 @@ describe("POST /api/cron/daily", () => {
       expect(await response.json()).toEqual({ error: "unauthorized" });
     }
     expect((await ticketRow(carried.id)).status).toBe("waiting");
+    expect(await openShopCount()).toBeGreaterThan(0);
 
     // Leave nothing due behind for the tests that follow.
     await db.query("update public.tickets set status = 'left', finished_at = now() where id = $1", [
@@ -94,7 +102,7 @@ describe("POST /api/cron/daily", () => {
     ]);
   });
 
-  test("expires stale Carried-over Tickets, then erases old personal data, and is safe to run twice", async () => {
+  test("closes the open Shops, expires stale Carried-over Tickets, then erases old personal data, and is safe to run twice", async () => {
     const { shop, owner } = await createShop({ p_heads_up_threshold: 1 });
     const client = await signInAs(owner.email, owner.password);
     const old = await serveOne(client, shop.slug, "Ali");
@@ -103,12 +111,16 @@ describe("POST /api/cron/daily", () => {
     await joinQueue(shop.slug, "Chong");
     const behind = await joinQueue(shop.slug, "Devi");
     await setCarriedOverAgo(db, carried.id, "5 days");
+    // Every open Shop in the database is closed, not only this test's.
+    const open = await openShopCount();
 
     const first = await postDaily();
 
     expect(first.status).toBe(200);
     expect(first.headers.get("cache-control")).toBe("no-store");
+    expect(open).toBeGreaterThan(0);
     expect(await first.json()).toEqual({
+      joiningClosed: open,
       expired: 1,
       alerts: 1,
       erasedTickets: 1,
@@ -128,6 +140,7 @@ describe("POST /api/cron/daily", () => {
 
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({
+      joiningClosed: 0,
       expired: 0,
       alerts: 0,
       erasedTickets: 0,
@@ -137,7 +150,23 @@ describe("POST /api/cron/daily", () => {
   });
 });
 
-describe("runDailyCleanup", () => {
+describe("runDailyJob", () => {
+  test("closes the Shops before anything that could fail", async () => {
+    const before = fetchSpy.mock.calls.length;
+
+    await runDailyJob();
+
+    const called = fetchSpy.mock.calls
+      .slice(before)
+      .map(([input]) => String(input instanceof Request ? input.url : input))
+      .flatMap((url) => url.match(/\/rpc\/(\w+)/)?.[1] ?? []);
+    expect(called).toEqual([
+      "midnight_close",
+      "expire_carried_over",
+      "erase_expired_personal_data",
+    ]);
+  });
+
   test("pushes the Heads-ups the expiry earned", async () => {
     const { owner, shop } = await createShop({ p_heads_up_threshold: 1 });
     // A started Queue Day: no Heads-up goes out before its first Call next.
@@ -148,7 +177,7 @@ describe("runDailyCleanup", () => {
     await setCarriedOverAgo(db, carried.id, "5 days");
     const send = vi.fn(async () => ({ outcome: "sent" as const, notificationId: "n-1" }));
 
-    await runDailyCleanup(send, async () => "not_found");
+    await runDailyJob(send, async () => "not_found");
 
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(
@@ -160,7 +189,7 @@ describe("runDailyCleanup", () => {
   });
 });
 
-describe("runDailyCleanup and OneSignal", () => {
+describe("runDailyJob and OneSignal", () => {
   test("deletes the OneSignal user of every Ticket it erased, and counts the ones that existed", async () => {
     const { shop, owner } = await createShop();
     const client = await signInAs(owner.email, owner.password);
@@ -172,7 +201,7 @@ describe("runDailyCleanup and OneSignal", () => {
       ticketId === subscribed.id ? ("deleted" as const) : ("not_found" as const),
     );
 
-    const report = await runDailyCleanup(undefined, removeUser);
+    const report = await runDailyJob(undefined, removeUser);
 
     expect(removeUser.mock.calls.map(([ticketId]) => ticketId).sort()).toEqual(
       [subscribed.id, neverAllowed.id].sort(),

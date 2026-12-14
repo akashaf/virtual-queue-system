@@ -7,6 +7,7 @@ import {
   createShop,
   joinQueue,
   MONTH_START_SQL,
+  openShop,
   type OwnerClient,
   resetTestData,
   serveOne,
@@ -154,6 +155,7 @@ describe("get_owner_history", () => {
     await serveOne(client, shop.slug, "Yesterday");
     const closed = await client.rpc("close_shop", { p_sign_in_max_days: 7 });
     if (closed.error) throw new Error(closed.error.message);
+    await openShop(client);
     const today = await joinQueue(shop.slug, "Today");
 
     const history = await ownerHistory(client);

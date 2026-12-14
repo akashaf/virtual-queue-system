@@ -4,16 +4,17 @@ import {
   join,
   seedShop,
   seedTicket,
+  setJoiningState,
   startQueueDay,
   signInAsOwner,
   test,
 } from "./helpers";
 
 /**
- * Screenshots of every Customer state at the 360px floor, in light and dark,
- * into `.shots/` (`bun run shots`). Not tests: nothing here asserts a design,
- * it only waits for each state so a reviewer — or an agent that cannot open a
- * browser — can look at the rendered page.
+ * Screenshots of every Customer state, and the board before Open Shop, at the
+ * 360px floor, in light and dark, into `.shots/` (`bun run shots`). Not tests:
+ * nothing here asserts a design, it only waits for each state so a reviewer — or
+ * an agent that cannot open a browser — can look at the rendered page.
  */
 
 test.use({
@@ -34,6 +35,23 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(`/s/${shop.slug}`);
       await expect(page.getByText("1 person waiting now")).toBeVisible();
       await shot(page, "join");
+    });
+
+    test("joining closed", async ({ page }) => {
+      const { shop } = await seedShop();
+      await setJoiningState(shop.id, "closed");
+      await page.goto(`/s/${shop.slug}`);
+      await expect(page.getByText("isn't taking new joins right now")).toBeVisible();
+      await shot(page, "joining-closed");
+    });
+
+    test("owner board, joining closed", async ({ page }) => {
+      const { email, password, shop } = await seedShop();
+      await seedTicket(shop.slug, "Siti");
+      await setJoiningState(shop.id, "closed");
+      await signInAsOwner(page, email, password);
+      await expect(page.getByRole("button", { name: "Open Shop" })).toBeVisible();
+      await page.screenshot({ path: `.shots/owner-joining-closed-${scheme}.png`, fullPage: true });
     });
 
     test("waiting, then out of date", async ({ page, context }) => {

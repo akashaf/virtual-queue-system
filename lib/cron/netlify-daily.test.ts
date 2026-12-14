@@ -16,8 +16,8 @@ describe("the Netlify scheduled function", () => {
     vi.unstubAllGlobals();
   });
 
-  test("runs at 19:00 UTC, which is 03:00 in Malaysia", () => {
-    expect(config).toEqual({ schedule: "0 19 * * *" });
+  test("runs at 16:00 UTC, which is midnight in Malaysia", () => {
+    expect(config).toEqual({ schedule: "0 16 * * *" });
   });
 
   test("only calls the cron route, with the secret", async () => {

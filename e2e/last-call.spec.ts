@@ -52,8 +52,8 @@ test("a carry choice moves the Customer to the front of the next day", async ({
     .getByRole("button", { name: "Close Shop" })
     .click();
 
-  // A new day: the door is open, and the carried Customer is at its front.
-  await expect(dashboard.getByText("Open", { exact: true })).toBeVisible();
+  // A new day: closed until Open Shop, with the carried Customer at its front.
+  await expect(dashboard.getByText("Closed", { exact: true })).toBeVisible();
   await expect(dashboard.getByText("Moved from previous day")).toBeVisible();
   await expect(page.getByText("#001")).toBeVisible();
   await expect(page.getByText("Moved from previous day")).toBeVisible();
@@ -104,9 +104,12 @@ test("staying ends at Close Shop, and the shop stops taking new customers", asyn
     page.getByText("Shop closed, sorry, come back tomorrow"),
   ).toBeVisible();
 
-  // Tapping past the goodbye meets the join form: a new Queue Day is open.
+  // Tapping past the goodbye meets the closed notice: nobody joins until Open Shop.
   await page.getByRole("button", { name: "Join queue" }).click();
-  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(
+    page.getByText("Kedai Gunting Rambut Ali isn't taking new joins right now. Scan again when it opens."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
 
   await owner.close();
 });

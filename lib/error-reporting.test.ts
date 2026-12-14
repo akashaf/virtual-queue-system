@@ -78,6 +78,7 @@ describe("functionErrorReason", () => {
  */
 const SHIPPED_CUSTOMER_REASONS = [
   "shop_inactive",
+  "shop_closed",
   "last_call",
   "not_last_call",
   "already_in_queue",
@@ -87,6 +88,8 @@ const SHIPPED_CUSTOMER_REASONS = [
 
 const SHIPPED_OWNER_REASONS = [
   "shop_inactive",
+  "shop_closed",
+  "last_call",
   "queue_empty",
   "ticket_not_found",
   "undo_expired",

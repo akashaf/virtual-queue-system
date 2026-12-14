@@ -168,6 +168,18 @@ export async function shopJoiningState(id: string) {
   return data.joining_state;
 }
 
+/** Sets a Shop's joining state directly, for a test that starts from a closed Shop. */
+export async function setJoiningState(
+  id: string,
+  joiningState: Database["public"]["Enums"]["joining_state"],
+) {
+  const { error } = await admin
+    .from("shops")
+    .update({ joining_state: joiningState })
+    .eq("id", id);
+  if (error) throw error;
+}
+
 /** Switches a Shop off, the way `PATCH /api/operator/shops/[slug]` will. */
 export async function deactivateShop(id: string) {
   const { error } = await admin.from("shops").update({ is_active: false }).eq("id", id);

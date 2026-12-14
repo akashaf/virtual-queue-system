@@ -60,14 +60,19 @@ export function WaitingList({
   );
 }
 
-/** Before the first scan of the day, the board says what will fill it. */
-export function EmptyQueue() {
+/**
+ * Before the first scan of the day, the board says what will fill it. Not while
+ * Joining is Closed: a scan adds nobody until Open Shop.
+ */
+export function EmptyQueue({ joiningClosed }: { joiningClosed: boolean }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
       <p className="text-muted-foreground">Nobody is waiting yet.</p>
-      <p className="text-sm text-muted-foreground">
-        Customers appear here when they scan your QR code.
-      </p>
+      {joiningClosed ? null : (
+        <p className="text-sm text-muted-foreground">
+          Customers appear here when they scan your QR code.
+        </p>
+      )}
     </div>
   );
 }

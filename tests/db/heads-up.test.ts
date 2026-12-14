@@ -3,6 +3,7 @@ import type { Client } from "pg";
 import {
   connectDb,
   createShop,
+  openShop,
   resetTestData,
   serviceClient,
   signInAs,
@@ -185,11 +186,11 @@ describe("Heads-up after a mutation", () => {
 
 describe("Heads-up before the Queue Day's first Call next", () => {
   /**
-   * A Shop just closed for the night, threshold 1: yesterday's day was started
+   * A Shop opened for a new day after Close Shop, threshold 1: yesterday's day was started
    * and served someone, and the one Ticket that chose to carry was too far back
    * to be told then. It now stands first in a day nobody has called in yet.
    */
-  async function closedForTheNight() {
+  async function openedForTheDay() {
     const { owner, shop } = await createShop({ p_heads_up_threshold: 1 });
     const served = await join(shop.slug);
     await asOwner(owner, "call_next");
@@ -208,21 +209,22 @@ describe("Heads-up before the Queue Day's first Call next", () => {
     });
     const { error } = await client.rpc("close_shop", { p_sign_in_max_days: 7 });
     if (error) throw new Error(error.message);
+    await openShop(client);
     return { owner, shop, carried };
   }
 
-  test("a join after Close Shop tells nobody, the carried Ticket at the front included", async () => {
-    const { shop, carried } = await closedForTheNight();
+  test("a join after Open Shop tells nobody, the carried Ticket at the front included", async () => {
+    const { shop, carried } = await openedForTheDay();
 
-    const night = await join(shop.slug);
+    const early = await join(shop.slug);
 
-    expect(night.alerts).toEqual([]);
+    expect(early.alerts).toEqual([]);
     expect(await headsUpSentAt(carried.id)).toBeNull();
-    expect(await headsUpSentAt(night.id)).toBeNull();
+    expect(await headsUpSentAt(early.id)).toBeNull();
   });
 
-  test("a Customer leaving overnight tells nobody either", async () => {
-    const { shop, carried } = await closedForTheNight();
+  test("a Customer leaving before the first Call next tells nobody either", async () => {
+    const { shop, carried } = await openedForTheDay();
     const leaving = await join(shop.slug);
     const behind = await join(shop.slug);
 
@@ -237,8 +239,8 @@ describe("Heads-up before the Queue Day's first Call next", () => {
     expect(await headsUpSentAt(behind.id)).toBeNull();
   });
 
-  test("the day's first Call next sends every Heads-up the night held back", async () => {
-    const { owner, shop, carried } = await closedForTheNight();
+  test("the day's first Call next sends every Heads-up held back until then", async () => {
+    const { owner, shop, carried } = await openedForTheDay();
     const second = await join(shop.slug);
     const third = await join(shop.slug);
 

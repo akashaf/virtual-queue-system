@@ -158,3 +158,9 @@ export async function sessionCount(db: Client, email: string) {
 export async function resetTestData(db: Client) {
   await deleteTestData(db);
 }
+
+/** Opens the Shop for the day, which every Close Shop makes necessary again. */
+export async function openShop(owner: OwnerClient) {
+  const { error } = await owner.rpc("open_shop");
+  if (error) throw new Error(error.message);
+}

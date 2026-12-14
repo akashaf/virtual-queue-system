@@ -131,6 +131,7 @@ export function toCustomerView(json: unknown): CustomerView {
  */
 export const CUSTOMER_ERRORS = [
   "shop_inactive",
+  "shop_closed",
   "last_call",
   "not_last_call",
   "already_in_queue",

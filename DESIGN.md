@@ -163,7 +163,7 @@ Dark mode follows the device and is a full second token set, not an inversion. E
 A warm, paper-and-ink base with one burgundy voice and a four-colour status code.
 
 ### Primary
-- **Barber Burgundy** (`barber-burgundy`): the shop's own colour. Filled primary buttons (Call next, Join queue, Stop the alert), the Heads-up banner ("Head back to the shop now"), the selected Last Call choice, the filled Last Call badge, and the border of the Last Call question card. In dark mode it lifts to `oklch(0.52 0.16 15)` so it still reads on near-black.
+- **Barber Burgundy** (`barber-burgundy`): the shop's own colour. Filled primary buttons (Call next, Open Shop, Join queue, Stop the alert), the Heads-up banner ("Head back to the shop now"), the selected Last Call choice, the filled Last Call badge, and the border of the Last Call question card. In dark mode it lifts to `oklch(0.52 0.16 15)` so it still reads on near-black.
 - **Focus Ring** (`focus-ring`): a lighter burgundy for keyboard focus rings at 50% opacity, 3px wide.
 
 ### Secondary
@@ -244,12 +244,12 @@ Gently rounded, from one base radius of 0.625rem (`--radius: 0.625rem`). Buttons
 
 ## Components
 
-Big, calm, sure: large flat targets with a light border, and one strong button per screen.
+Big, calm, sure: large flat targets with a light border, and one strong button per screen. The exception is the board before Open Shop, where Open Shop and Call next are both filled: the Owner may serve Carried-over Tickets first.
 
 ### Buttons
 - **Shape:** gently rounded (0.5rem).
 - **Primary:** Barber Burgundy fill, near-white text, 500 weight. Hover takes the fill to 90% opacity.
-- **Sizes in use:** the shadcn default is 2.25rem, but app buttons are always raised to 2.75rem (`h-11`) or more: 3rem for Join queue and the Last Call choices, 3.5rem with 1.125rem semibold text for Call next and "Stop the alert".
+- **Sizes in use:** the shadcn default is 2.25rem, but app buttons are always raised to 2.75rem (`h-11`) or more: 3rem for Join queue and the Last Call choices, 3.5rem with 1.125rem semibold text for Call next, Open Shop and "Stop the alert".
 - **Outline:** Warm Paper with a Hairline border; hover fills Blush Accent. Used for secondary actions (Last Call, the menu button, the unchosen Last Call option).
 - **Destructive:** Ember fill, white text. Always behind a confirmation dialog.
 - **Focus:** 3px Focus Ring at 50% opacity plus a ring-coloured border.
@@ -259,7 +259,7 @@ Big, calm, sure: large flat targets with a light border, and one strong button p
 ### Chips (Badges)
 - **Style:** full pill, 0.75rem/500 by default; status chips in Customer or board context are scaled to 0.875–1.125rem with 0.75rem horizontal padding.
 - **Status variants:** `waiting`, `called`, `served`, `ended`, each the status token pair. On the board, a Called ticket number is a Turn Amber chip in 1.125rem semibold tabular figures.
-- **Joining state:** "Open" is an outline chip; "Last Call" is a filled burgundy chip, so a closing shop is hard to miss.
+- **Joining state:** "Open" is an outline chip; "Last Call" is a filled burgundy chip, so a closing shop is hard to miss; "Closed" is a quiet secondary chip, because the filled Open Shop button stands right below it.
 
 ### Cards / Containers
 - **Corner Style:** 0.875rem.

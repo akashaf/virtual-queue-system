@@ -27,6 +27,7 @@ import {
   closeShop,
   markNoShow,
   markServed,
+  openShop,
   removeTicket,
   startLastCall,
   undoServed,
@@ -37,12 +38,19 @@ import type { OwnerAction } from "./move-form";
 import {
   CallNextButton,
   CloseShopButton,
+  OpenShopButton,
   ReopenJoiningButton,
   StartLastCallButton,
 } from "./queue-controls";
 import { JustServed, UndoToast, undoToastId } from "./undo";
 import { useElapsedMs } from "./use-elapsed-ms";
 import { EmptyQueue, WaitingList } from "./waiting-list";
+
+const JOINING_BADGES = {
+  open: { label: "Open", variant: "outline" },
+  last_call: { label: "Last Call", variant: "default" },
+  closed: { label: "Closed", variant: "secondary" },
+} as const satisfies Record<OwnerQueue["shop"]["joiningState"], object>;
 
 /**
  * The Owner's live Queue and the buttons that move it.
@@ -136,6 +144,7 @@ export function QueueBoard({
   const undo = useOwnerAction(undoServed, settle);
   const noShow = useOwnerAction(markNoShow, settle);
   const remove = useOwnerAction(removeTicket, settle);
+  const open = useOwnerAction(openShop, settle);
   const lastCall = useOwnerAction(startLastCall, settle);
   const reopen = useOwnerAction(cancelLastCall, settle);
 
@@ -177,19 +186,19 @@ export function QueueBoard({
     (ticket) => ticket.undoExpiresInMs - elapsedMs > 0,
   );
 
-  const lastCallOn = queue.shop.joiningState === "last_call";
+  const { joiningState } = queue.shop;
+  const lastCallOn = joiningState === "last_call";
+  const joiningClosed = joiningState === "closed";
 
   return (
     <main className="flex flex-1 flex-col">
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Which door the shop is showing the street: open, or closing soon.
-              Filled while Last Call is on, so the closed door is hard to miss. */}
-          <Badge
-            variant={lastCallOn ? "default" : "outline"}
-            className="px-3 py-1 text-sm"
-          >
-            {lastCallOn ? "Last Call" : "Open"}
+          {/* Which door the shop is showing the street: open, closing soon, or
+              closed. Filled while Last Call is on, so it is hard to miss; Closed
+              is quieter, because Open Shop stands right below it. */}
+          <Badge variant={JOINING_BADGES[joiningState].variant} className="px-3 py-1 text-sm">
+            {JOINING_BADGES[joiningState].label}
           </Badge>
           {/* The counts are on screen as the section headings; this line is
               what a screen reader hears when they change. */}
@@ -210,10 +219,12 @@ export function QueueBoard({
           ) : null}
         </div>
 
+        {joiningClosed ? <OpenShopButton move={move} open={open} /> : null}
+
         {/* Both headings stay up while anyone is in the Queue, so a zero is
             read as a free chair or an empty line rather than a missing section. */}
         {waiting.length === 0 && called.length === 0 ? (
-          <EmptyQueue />
+          <EmptyQueue joiningClosed={joiningClosed} />
         ) : (
           <>
             <section aria-labelledby="in-chair-heading" className="flex flex-col gap-2">
@@ -258,14 +269,15 @@ export function QueueBoard({
         {/* Ending the day, kept at the far end of the screen from Call next. The
             pb-24 below it is where toasts land, above the Call next bar
             (TOAST_OFFSET in layout.tsx), so the two-minute Undo toast never sits
-            on Last Call or Close Shop. */}
+            on Last Call or Close Shop. Empty while Joining is Closed: there is
+            nothing to call last until Open Shop. */}
         <div className="mt-auto flex flex-col gap-2 pt-4 pb-24">
           {lastCallOn ? (
             <>
               <ReopenJoiningButton move={move} reopen={reopen} />
               <CloseShopButton queue={queue} move={move} close={close} />
             </>
-          ) : (
+          ) : joiningClosed ? null : (
             <StartLastCallButton move={move} lastCall={lastCall} />
           )}
         </div>
